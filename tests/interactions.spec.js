@@ -75,6 +75,12 @@ test("valid contacts charge both rails and complete the doors", async ({ page })
   await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
   expect(await readLayout(page)).toEqual(openingLayout);
   await expect(page.locator(".node[data-state='idle']")).toHaveCount(4);
+
+  await page.reload();
+
+  await expect(page.locator("#save-status")).toHaveText("Resumed saved game");
+  await expect(page.locator("#global-score")).toHaveText("+4");
+  expect(await readLayout(page)).toEqual(openingLayout);
 });
 
 test("a near miss outside the target bounds does not move or credit a node", async ({ page }) => {
