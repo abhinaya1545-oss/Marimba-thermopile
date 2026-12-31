@@ -486,6 +486,7 @@
       let completed;
       let frozenScore;
       let phaseIndex = 0;
+      let movesInWindow = 0;
 
       function config() {
         return levelConfigs[currentLevel];
@@ -602,6 +603,7 @@
         nodes = restoredNodes;
         selectedId = null;
         phaseIndex = 0;
+        movesInWindow = 0;
         completed = isSolved();
         frozenScore = completed ? reserveCollected() : null;
         saveStatus.textContent = "Resumed saved game";
@@ -616,6 +618,7 @@
         railIds = config().railIds;
         selectedId = null;
         phaseIndex = 0;
+        movesInWindow = 0;
         completed = false;
         frozenScore = null;
         heldKeys.clear();
@@ -774,6 +777,10 @@
             : "Wait for the off-beat window before moving a node.";
           return;
         }
+        if (config().constraints.moveOnlyOnOffBeat && movesInWindow === 0) {
+          statusElement.textContent = "This off-beat window is spent. Advance the pulse for another move.";
+          return;
+        }
         if (nodeAt(rail, slot)) {
           statusElement.textContent = "That slot is occupied. Choose an empty slot.";
           return;
@@ -786,7 +793,10 @@
 
         movingNode.position = { rail, slot };
         selectedId = null;
-        if (config().constraints.moveOnlyOnOffBeat) phaseIndex = 0;
+        if (config().constraints.moveOnlyOnOffBeat) {
+          movesInWindow -= 1;
+          if (movesInWindow === 0) phaseIndex = 0;
+        }
         completed = isSolved();
         saveCheckpoint();
         statusElement.textContent = completed
@@ -823,6 +833,7 @@
       pulseButton.addEventListener("click", () => {
         if (!config().constraints.moveOnlyOnOffBeat || completed) return;
         phaseIndex = (phaseIndex + 1) % phases.length;
+        movesInWindow = phases[phaseIndex] === "off-beat" ? config().constraints.movesPerOffBeat : 0;
         statusElement.textContent = phases[phaseIndex] === "off-beat"
           ? "Off-beat window open. Make one move now."
           : phases[phaseIndex] === "dampener"
@@ -856,6 +867,7 @@
         completed = false;
         frozenScore = null;
         phaseIndex = 0;
+        movesInWindow = 0;
         if (restoreResult === "new") {
           statusElement.textContent = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.";
         }
