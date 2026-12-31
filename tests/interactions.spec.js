@@ -72,8 +72,8 @@ test("valid contacts charge both rails and complete the doors", async ({ page })
 
   await routeCoolingNode(page, "cooling-a", "A:1");
   await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-position", "A:1");
-  await expect(page.locator("#global-score")).toHaveText("+4");
-  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#global-score")).toHaveText("+8");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
   await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "2");
   await expect(page.locator("#door-value")).toHaveText("2 / 2 door charges spent");
   await expect(page.locator("#door")).toHaveAttribute("data-state", "idle");
@@ -83,10 +83,10 @@ test("valid contacts charge both rails and complete the doors", async ({ page })
 
   await routeCoolingNode(page, "cooling-b", "C:1");
   await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "C:1");
-  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
   await routeCoolingNode(page, "cooling-b", "C:0");
   await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "C:0");
-  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
 
   await routeCoolingNode(page, "cooling-b", "B:1");
   await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "B:1");

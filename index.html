@@ -160,6 +160,7 @@
     .button:focus-visible, .slot:focus-visible, .node:focus-visible { outline: 2px solid white; outline-offset: 3px; }
     .button.primary { border-color: #8b9d78; color: var(--green); }
     .controls { display: flex; gap: 8px; }
+    #audio-toggle[data-muted="true"] { border-color: #a88664; color: #f0c48d; }
     .retry-guidance {
       display: grid;
       gap: 3px;
@@ -183,6 +184,9 @@
       letter-spacing: .06em;
       text-transform: none;
     }
+    .status-line[data-cue="valid"] { color: var(--green); }
+    #rhythm[data-cue="warning"] { box-shadow: 0 0 0 2px #ffad5566; }
+    #door[data-cue="complete"] { outline: 3px solid var(--green); outline-offset: 2px; }
     .result-panel {
       display: flex;
       align-items: center;
@@ -414,6 +418,7 @@
       .phase-label { font-size: .7rem; }
       .phase-meter { width: min(150px, 36vw); margin-top: 4px; }
       .retry-guidance { font-size: .61rem; }
+      #audio-toggle { min-height: 34px; padding: 5px 7px; font-size: .65rem; }
       .status-line { min-height: 0; margin: 5px 1px 8px; font-size: .67rem; line-height: 1.25; }
       .result-panel { flex-wrap: wrap; gap: 7px; padding: 8px; font-size: .7rem; }
       .result-title { white-space: normal; }
@@ -488,6 +493,7 @@
       <div class="controls">
         <button class="button" id="victory-check" type="button" hidden>Check final clearance</button>
         <button class="button primary" id="next-button" type="button" hidden>Next level</button>
+        <button class="button" id="audio-toggle" type="button" aria-pressed="false" aria-label="Mute sound" data-muted="false">Sound on</button>
         <div class="retry-guidance">
           <span id="level-rule">Untimed · no failure condition</span>
           <span>Retry anytime · press <kbd>R</kbd></span>
@@ -591,6 +597,7 @@
       const resultRetryButton = document.querySelector("#result-retry");
       const saveStatus = document.querySelector("#save-status");
       const energyEffects = document.querySelector("#energy-effects");
+      const audioToggleButton = document.querySelector("#audio-toggle");
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
       const heldKeys = new Set();
       const checkpointKey = "marimba-thermopile.level1.v1";
@@ -608,10 +615,107 @@
       let phaseTimer = null;
       let invalidCueTimer = null;
       let powerFeedbackTimer = null;
+      let visualCueTimer = null;
+      let audioContext = null;
+      let audioUnlocked = false;
+      let audioMuted = false;
       let completedStages = { 1: false, 2: false };
 
       function config() {
         return levelConfigs[currentLevel];
+      }
+
+      function unlockAudio() {
+        if (audioMuted) return;
+        if (!audioContext) {
+          if (!window.AudioContext) {
+            audioToggleButton.dataset.available = "false";
+            statusElement.textContent = "Web Audio is unavailable; visual feedback remains active.";
+            return;
+          }
+          try {
+            audioContext = new window.AudioContext();
+          } catch (error) {
+            audioToggleButton.dataset.available = "false";
+            statusElement.textContent = "Audio could not start; visual feedback remains active.";
+            console.error("Could not create the game audio context.", error);
+            return;
+          }
+        }
+        audioUnlocked = true;
+        audioContext.resume().catch(error => {
+          audioUnlocked = false;
+          statusElement.textContent = "Audio could not start; visual feedback remains active.";
+          console.error("Could not resume the game audio context.", error);
+        });
+      }
+
+      function setAudioMuted(muted) {
+        audioMuted = muted;
+        audioToggleButton.dataset.muted = String(muted);
+        audioToggleButton.setAttribute("aria-pressed", String(muted));
+        audioToggleButton.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound");
+        audioToggleButton.textContent = muted ? "Sound off" : "Sound on";
+        if (!muted) unlockAudio();
+      }
+
+      function playCue(name) {
+        if (audioMuted || !audioUnlocked || !audioContext) return;
+        const cues = {
+          valid: [
+            { frequency: 660, at: 0, duration: .09, type: "sine" },
+            { frequency: 880, at: .07, duration: .12, type: "sine" }
+          ],
+          warning: [
+            { frequency: 220, at: 0, duration: .14, type: "triangle" },
+            { frequency: 185, at: .17, duration: .14, type: "triangle" }
+          ],
+          complete: [
+            { frequency: 523, at: 0, duration: .15, type: "sine" },
+            { frequency: 659, at: .12, duration: .15, type: "sine" },
+            { frequency: 784, at: .24, duration: .24, type: "sine" }
+          ]
+        };
+        for (const note of cues[name]) {
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          const startAt = audioContext.currentTime + note.at;
+          oscillator.type = note.type;
+          oscillator.frequency.setValueAtTime(note.frequency, startAt);
+          gain.gain.setValueAtTime(.0001, startAt);
+          gain.gain.exponentialRampToValueAtTime(.035, startAt + .012);
+          gain.gain.exponentialRampToValueAtTime(.0001, startAt + note.duration);
+          oscillator.connect(gain);
+          gain.connect(audioContext.destination);
+          oscillator.start(startAt);
+          oscillator.stop(startAt + note.duration + .01);
+        }
+      }
+
+      function showVisualCue(name) {
+        if (visualCueTimer !== null) window.clearTimeout(visualCueTimer);
+        statusElement.removeAttribute("data-cue");
+        rhythmElement.removeAttribute("data-cue");
+        doorElement.removeAttribute("data-cue");
+        if (name === "valid") statusElement.dataset.cue = name;
+        else if (name === "warning") rhythmElement.dataset.cue = name;
+        else doorElement.dataset.cue = name;
+        visualCueTimer = window.setTimeout(() => {
+          statusElement.removeAttribute("data-cue");
+          rhythmElement.removeAttribute("data-cue");
+          doorElement.removeAttribute("data-cue");
+          visualCueTimer = null;
+        }, 800);
+      }
+
+      function clearVisualCue() {
+        if (visualCueTimer !== null) {
+          window.clearTimeout(visualCueTimer);
+          visualCueTimer = null;
+        }
+        statusElement.removeAttribute("data-cue");
+        rhythmElement.removeAttribute("data-cue");
+        doorElement.removeAttribute("data-cue");
       }
 
       function openingLayout(level = currentLevel) {
@@ -660,6 +764,10 @@
         phaseIndex = index;
         phaseStartedAt = Date.now();
         movesInWindow = phaseIndex === 2 ? config().constraints.movesPerRecovery : 0;
+        if (phaseIndex === 0) {
+          showVisualCue("warning");
+          playCue("warning");
+        }
         renderPhase();
       }
 
@@ -733,7 +841,7 @@
           statusElement.textContent = "Could not read the saved layout. Starting a fresh Level 1.";
           return "invalid";
         }
-        if (!checkpoint || ![1, 2, 3, 4, 5].includes(checkpoint.version)
+        if (!checkpoint || ![1, 2, 3, 4, 5, 6].includes(checkpoint.version)
           || (checkpoint.version >= 2
             && (!Number.isInteger(checkpoint.level) || !Object.prototype.hasOwnProperty.call(levelConfigs, checkpoint.level)))
           || !Array.isArray(checkpoint.nodes)) {
@@ -768,7 +876,7 @@
           return "invalid";
         }
         let restoredStages = savedLevel === 2 ? { 1: true, 2: false } : { 1: false, 2: false };
-        if (checkpoint.version === 5) {
+        if (checkpoint.version >= 5) {
           const stages = checkpoint.completedStages;
           if (!stages || typeof stages[1] !== "boolean" || typeof stages[2] !== "boolean"
             || (savedLevel === 2 && !stages[1])
@@ -813,10 +921,33 @@
           statusElement.textContent = "Saved layout violates the rail rules. Starting a fresh Level 1.";
           return "invalid";
         }
+        if (checkpoint.version >= 6) {
+          const spentRails = checkpoint.chargedDoorRails;
+          const uniqueSpentRails = Array.isArray(spentRails) ? new Set(spentRails) : new Set();
+          const activePairs = savedConfig.goalRails.filter(railId =>
+            integratedHeat(restoredNodes.filter(node => node.position.rail === railId)) >= doorChargeCost
+          );
+          if (!Array.isArray(spentRails)
+            || uniqueSpentRails.size !== spentRails.length
+            || spentRails.some(railId => !savedConfig.goalRails.includes(railId))
+            || !Number.isInteger(checkpoint.harvestedHeat)
+            || checkpoint.harvestedHeat !== uniqueSpentRails.size * doorChargeCost
+            || activePairs.some(railId => !uniqueSpentRails.has(railId))) {
+            saveStatus.textContent = "Saved checkpoint is invalid";
+            statusElement.textContent = "Saved thermal charge data is inconsistent. Starting a fresh Level 1.";
+            return "invalid";
+          }
+        }
 
         currentLevel = savedLevel;
         railIds = savedConfig.railIds;
         nodes = restoredNodes;
+        if (checkpoint.version >= 6) {
+          chargedDoorRails = new Set(checkpoint.chargedDoorRails);
+          harvestedHeat = checkpoint.harvestedHeat;
+        } else {
+          initializeEnergyState();
+        }
         selectedId = null;
         phaseIndex = 0;
         movesInWindow = 0;
@@ -850,9 +981,11 @@
         clearResult();
         clearPowerFeedback();
         clearInvalidCue();
+        clearVisualCue();
         if (currentLevel === 1) completedStages = { 1: false, 2: false };
         else completedStages[2] = false;
         nodes = openingLayout();
+        initializeEnergyState();
         railIds = config().railIds;
         selectedId = null;
         phaseIndex = 0;
@@ -870,10 +1003,7 @@
       }
 
       function reserveCollected() {
-        return config().goalRails.reduce((total, railId) => {
-          const railNodes = nodes.filter(node => node.position.rail === railId);
-          return total + integratedHeat(railNodes);
-        }, 0);
+        return harvestedHeat;
       }
 
       function integratedHeat(railNodes) {
@@ -885,11 +1015,30 @@
         return Math.floor(Math.min(ember.reserveValue, cooling.reserveValue) * gradient / thermalReferenceDeltaC);
       }
 
-      function poweredDoorRails() {
-        return config().goalRails.filter(railId => {
+      function initializeEnergyState() {
+        chargedDoorRails = new Set();
+        harvestedHeat = 0;
+        for (const railId of config().goalRails) {
           const railNodes = nodes.filter(node => node.position.rail === railId);
-          return railNodes.length === 2 && integratedHeat(railNodes) >= doorChargeCost;
-        });
+          const energy = integratedHeat(railNodes);
+          if (energy >= doorChargeCost) {
+            chargedDoorRails.add(railId);
+            harvestedHeat += energy;
+          }
+        }
+      }
+
+      function chargeNewDoors() {
+        const newlyCharged = [];
+        for (const railId of config().goalRails) {
+          if (chargedDoorRails.has(railId)) continue;
+          const energy = integratedHeat(nodes.filter(node => node.position.rail === railId));
+          if (energy < doorChargeCost) continue;
+          chargedDoorRails.add(railId);
+          harvestedHeat += energy;
+          newlyCharged.push(railId);
+        }
+        return newlyCharged;
       }
 
       function targetReserve() {
@@ -1042,7 +1191,7 @@
         clearInvalidCue();
         const reserve = reserveCollected();
         const maximumReserve = targetReserve();
-        const chargesSpent = poweredDoorRails().length;
+        const chargesSpent = chargedDoorRails.size;
         if (completed && frozenScore === null) frozenScore = reserve;
         const score = frozenScore === null ? reserve : frozenScore;
         document.querySelector("#level-eyebrow").textContent = `G1421 · Level ${currentLevel}`;
@@ -1082,14 +1231,16 @@
             && railNodes.length === 2
             && railNodes.some(node => node.charge === "ember")
             && railNodes.some(node => node.charge === "cooling");
+          const chargeSpent = chargedDoorRails.has(railId);
           const rail = document.createElement("section");
           rail.className = "rail";
           rail.dataset.position = railId;
           rail.dataset.shape = "rail";
-          rail.dataset.state = railComplete ? "completed" : "idle";
-          rail.dataset.reserve = String(integratedHeat(railNodes));
-          rail.dataset.chargesSpent = String(railComplete && integratedHeat(railNodes) >= doorChargeCost ? 1 : 0);
-          rail.setAttribute("aria-label", `Rail ${railId}${rail.dataset.chargesSpent === "1" ? ", one door charge spent" : ""}`);
+          rail.dataset.state = chargeSpent ? "completed" : "idle";
+          rail.dataset.connected = String(railComplete);
+          rail.dataset.reserve = String(chargeSpent ? doorChargeCost : integratedHeat(railNodes));
+          rail.dataset.chargesSpent = String(chargeSpent ? 1 : 0);
+          rail.setAttribute("aria-label", `Rail ${railId}${chargeSpent ? ", one door charge spent" : ""}`);
           rail.innerHTML = `<div class="rail-heading"><span>Rail ${railId}</span><span class="rail-reserve">${rail.dataset.reserve} heat · ${rail.dataset.chargesSpent} charge</span></div>`;
 
           const slots = document.createElement("div");
@@ -1132,6 +1283,9 @@
         }
         if (focusNodeId) railsElement.querySelector(`[data-node-id="${focusNodeId}"]`)?.focus();
       }
+
+      document.addEventListener("pointerdown", unlockAudio, true);
+      document.addEventListener("keydown", unlockAudio, true);
 
       railsElement.addEventListener("click", event => {
         const nodeElement = event.target.closest("[data-node-id]");
@@ -1177,7 +1331,6 @@
           return;
         }
 
-        const chargedRailsBeforeMove = new Set(poweredDoorRails());
         movingNode.position = { rail, slot };
         selectedId = null;
         if (config().constraints.moveOnlyDuringRecovery) {
@@ -1190,14 +1343,17 @@
           else completedStages[2] = true;
         }
         if (completed) stopDampenerCycle();
+        const newlyChargedRails = chargeNewDoors();
         saveCheckpoint();
-        const newlyChargedRail = poweredDoorRails().find(railId => !chargedRailsBeforeMove.has(railId));
+        const newlyChargedRail = newlyChargedRails[0];
         statusElement.textContent = completed
           ? `Thermopile balanced. All ${config().goalRails.length} auxiliary doors are powered.`
           : newlyChargedRail
             ? `Rail ${newlyChargedRail} integrated ${integratedHeat(nodes.filter(node => node.position.rail === newlyChargedRail))} heat and spent one door charge.`
           : `Node routed. The collector holds ${reserveCollected()} of ${targetReserve()} heat reserve.`;
         render(event.detail === 0 ? movingNode.id : null);
+        showVisualCue(completed ? "complete" : "valid");
+        playCue(completed ? "complete" : "valid");
         if (newlyChargedRail) animateDoorCharge(newlyChargedRail);
         if (completed && currentLevel === 2) {
           const reason = finalClearanceReason();
@@ -1218,7 +1374,7 @@
           return;
         }
         if (event.key !== "Enter" && event.code !== "Space") return;
-        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button, #next-button, #victory-check, #result-retry");
+        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button, #next-button, #victory-check, #result-retry, #audio-toggle");
         if (!target) return;
         if (heldKeys.has(event.code) || event.repeat) {
           event.preventDefault();
@@ -1240,8 +1396,14 @@
       victoryCheckButton.addEventListener("click", () => {
         const reason = finalClearanceReason();
         if (reason) showResult("incomplete", "Final clearance denied", reason);
-        else showResult("victory", "Final victory", "Both amphitheater stages are cleared and all five auxiliary doors are powered.");
+        else {
+          showResult("victory", "Final victory", "Both amphitheater stages are cleared and all five auxiliary doors are powered.");
+          showVisualCue("complete");
+          playCue("complete");
+        }
       });
+
+      audioToggleButton.addEventListener("click", () => setAudioMuted(!audioMuted));
 
       resetButton.addEventListener("click", () => {
         reset(retryMessage("Retry"), true);
@@ -1268,6 +1430,7 @@
         currentLevel = 1;
         railIds = config().railIds;
         nodes = openingLayout();
+        initializeEnergyState();
         selectedId = null;
         completed = false;
         frozenScore = null;
