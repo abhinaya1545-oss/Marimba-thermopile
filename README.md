@@ -17,6 +17,7 @@ restore the opening arrangement.
 
 ## Interaction tests
 
-Run `npm install`, then `npm test`. The Playwright tests click at the center of
-rendered object bounds and assert the collector, door, and node state attributes
-for successful routes, near misses, and held-key repeat input.
+Run `npm install`, `npx playwright install chromium`, then `npm test`. The
+Playwright tests click at the center of rendered object bounds and assert the
+collector, door, and node state attributes for successful routes, near misses,
+and held-key repeat input.
