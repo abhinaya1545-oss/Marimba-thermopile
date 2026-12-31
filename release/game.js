@@ -538,12 +538,16 @@
     phase = "inactive";
     activeTarget = "";
     invalidTarget = "";
-    setStatus(message || (currentLevel === 1
+    const resetMessage = message || (currentLevel === 1
       ? "Level 1 restarted. Pair cooling nodes with embers; dampeners are inactive."
-      : "Level 2 restarted. Watch for the warning and move during recovery."));
+      : "Level 2 restarted. Watch for the warning and move during recovery.");
+    setStatus(resetMessage);
     save();
     updateHud();
-    if (currentLevel === 2) startDampenerCycle();
+    if (currentLevel === 2) {
+      startDampenerCycle();
+      setStatus(resetMessage);
+    }
   }
 
   function startNextLevel() {

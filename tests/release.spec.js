@@ -5,6 +5,7 @@ const { pathToFileURL } = require("node:url");
 const releaseDir = process.env.MARIMBA_RELEASE_DIR || path.resolve(__dirname, "..", "release");
 const releaseUrl = pathToFileURL(path.resolve(releaseDir, "index.html")).href;
 const saveKey = "marimba-thermopile.static-release.v1";
+const pageErrors = new WeakMap();
 
 async function clickCanvas(page, x, y) {
   const bounds = await page.locator("#scene").boundingBox();
@@ -28,9 +29,15 @@ async function placeL1CoolingII(page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  pageErrors.set(page, []);
+  page.on("pageerror", error => pageErrors.get(page).push(error.message));
   await page.goto(releaseUrl);
   await page.evaluate(key => localStorage.removeItem(key), saveKey);
   await page.reload();
+});
+
+test.afterEach(async ({ page }) => {
+  expect(pageErrors.get(page)).toEqual([]);
 });
 
 test("clean static release loads relative assets and fits desktop and mobile screens", async ({ page }) => {
@@ -57,6 +64,13 @@ test("clean static release loads relative assets and fits desktop and mobile scr
 test("canvas pointer and keyboard play both stages through collision and timing boundaries", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-31T12:00:00") });
   await page.clock.pauseAt(new Date("2026-12-31T12:00:00"));
+
+  await clickNode(page, 1, 1);
+  await clickCanvas(page, 8, 303);
+  await expect(page.locator("#status")).toContainText("Cooling I selected");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 8 heat");
+  await page.keyboard.press("r");
+  await expect(page.locator("#status")).toContainText("Level 1 restarted");
 
   await page.locator("#scene").focus();
   await page.keyboard.press("ArrowRight");
