@@ -360,11 +360,10 @@
     }
     nextButton.hidden = !(currentLevel === 1 && result === "stage-clear");
     checkButton.hidden = currentLevel !== 2 || result !== "none";
-    resultButton.hidden = result === "none";
+    resultButton.hidden = result === "none" || result === "stage-clear";
     resultButton.textContent = result === "victory" ? "Play again" : result === "stage-clear" ? "Next level" : "Retry level";
     resultButton.dataset.result = result;
     retryButton.disabled = result === "victory";
-    updateHud.lastResult = result;
     computeTargets();
     drawScene();
   }
