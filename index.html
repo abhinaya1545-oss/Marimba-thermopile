@@ -126,11 +126,24 @@
       box-shadow: 0 0 0 4px #59636122;
     }
     .phase-label { display: block; margin-top: 3px; color: var(--muted); font-size: .78rem; }
-    #rhythm[data-state="dampener"] .phase-light { background: #da7972; box-shadow: 0 0 0 4px #da797222; }
-    #rhythm[data-state="off-beat"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e33; }
-    #rhythm[data-state="off-beat"] .phase-label { color: var(--green); }
-    #rhythm[data-state="dampener"] .phase-label { color: #f1988d; }
+    #rhythm[data-state="warning"] .phase-light { background: var(--ember); box-shadow: 0 0 0 4px #ffad5533; }
+    #rhythm[data-state="active"] .phase-light { background: #e27570; box-shadow: 0 0 0 4px #da797233; }
+    #rhythm[data-state="recovery"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e33; }
+    #rhythm[data-state="warning"] .phase-label { color: var(--ember); }
+    #rhythm[data-state="active"] .phase-label { color: #f1988d; }
+    #rhythm[data-state="recovery"] .phase-label { color: var(--green); }
     #rhythm[data-state="inactive"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e22; }
+    .phase-meter {
+      width: min(190px, 28vw);
+      height: 5px;
+      margin-top: 6px;
+      overflow: hidden;
+      border-radius: 5px;
+      background: #34413d;
+    }
+    .phase-meter-fill { display: block; width: 100%; height: 100%; transform-origin: left; background: var(--green); }
+    #rhythm[data-state="warning"] .phase-meter-fill { background: var(--ember); }
+    #rhythm[data-state="active"] .phase-meter-fill { background: #e27570; }
 
     .button {
       min-height: 42px;
@@ -323,7 +336,7 @@
       .control-row { gap: 8px; padding: 7px 9px; }
       .rhythm { gap: 9px; }
       .phase-label { font-size: .7rem; }
-      .control-row .button { min-height: 34px; padding: 5px 9px; }
+      .phase-meter { width: min(150px, 36vw); margin-top: 4px; }
       .retry-guidance { font-size: .61rem; }
       .status-line { min-height: 0; margin: 5px 1px 8px; font-size: .67rem; line-height: 1.25; }
       .board { padding: 9px 7px; }
@@ -388,10 +401,12 @@
         <div>
           <span class="label">Acoustic dampeners</span>
           <span class="phase-label" id="phase-label">Inactive · Level 1</span>
+          <span class="phase-meter" id="phase-meter" role="progressbar" aria-label="Time remaining in dampener phase" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
+            <span class="phase-meter-fill" id="phase-meter-fill"></span>
+          </span>
         </div>
       </div>
       <div class="controls">
-        <button class="button primary" id="pulse-button" type="button" hidden>Advance pulse</button>
         <button class="button primary" id="next-button" type="button" hidden>Next level</button>
         <div class="retry-guidance">
           <span id="level-rule">Untimed · no failure condition</span>
@@ -442,13 +457,16 @@
         },
         2: {
           title: "Level 2 · Advanced",
-          description: "Route six thermal nodes across four rails. Active dampeners leave one move per off-beat window.",
-          instructions: "Pair cooling and ember nodes on Rails A, B, and C. Move only during the off-beat; each move spends that window.",
+          description: "Route six thermal nodes across four rails. Watch the warning, avoid the active dampener, and move fast in its short recovery window.",
+          instructions: "Pair cooling and ember nodes on Rails A, B, and C. The recovery lasts 1.8 seconds and allows one move.",
           railIds: ["A", "B", "C", "D"],
           goalRails: ["A", "B", "C"],
           constraints: {
-            moveOnlyOnOffBeat: true,
-            movesPerOffBeat: 1
+            moveOnlyDuringRecovery: true,
+            movesPerRecovery: 1,
+            warningDurationMs: 2200,
+            activeDurationMs: 3000,
+            recoveryDurationMs: 1800
           },
           nodes: [
             { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
@@ -460,7 +478,7 @@
           ]
         }
       };
-      const phases = ["on-beat", "dampener", "off-beat"];
+      const phases = ["warning", "active", "recovery"];
       let currentLevel = 1;
       let railIds = levelConfigs[currentLevel].railIds;
       const board = document.querySelector("#board");
@@ -476,7 +494,8 @@
       const globalScore = document.querySelector("#global-score");
       const hudProgress = document.querySelector("#hud-progress");
       const resetButton = document.querySelector("#reset-button");
-      const pulseButton = document.querySelector("#pulse-button");
+      const phaseMeter = document.querySelector("#phase-meter");
+      const phaseMeterFill = document.querySelector("#phase-meter-fill");
       const nextButton = document.querySelector("#next-button");
       const saveStatus = document.querySelector("#save-status");
       const heldKeys = new Set();
@@ -487,6 +506,8 @@
       let frozenScore;
       let phaseIndex = 0;
       let movesInWindow = 0;
+      let phaseStartedAt = 0;
+      let phaseTimer = null;
 
       function config() {
         return levelConfigs[currentLevel];
