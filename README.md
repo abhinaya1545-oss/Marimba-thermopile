@@ -13,10 +13,12 @@ Use pointer clicks or focus the same node/slot with `Tab` and activate it with
 `Enter` or `Space`. Held key state is cleared when the window loses focus.
 Level 1 is untimed and has no failure state. Retry anytime with the button or
 `R`; either resets the score and node positions to the opening arrangement.
+Valid node positions are autosaved in this browser and restored on reload,
+including heat progress and powered doors.
 
 ## Interaction tests
 
 Run `npm install`, `npx playwright install chromium`, then `npm test`. The
 Playwright tests click at the center of rendered object bounds and assert the
-score, collector, door, and node state attributes for successful routes, near
-misses, and held-key repeat input.
+score, collector, door, node state, and local save/resume behavior for routes,
+near misses, and held-key repeat input.

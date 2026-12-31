@@ -100,6 +100,7 @@
     }
     .hud-level, .hud-metric { display: grid; gap: 3px; }
     .hud-subtitle { color: #d3dbd1; font-size: .84rem; }
+    .hud-save-status { color: var(--muted); font-size: .62rem; }
     .hud-metric { min-width: 76px; text-align: right; }
     .hud-value { color: var(--green); font: 700 .95rem Consolas, monospace; }
     .level-hud[data-state="completed"] { border-color: #708f61; background: #1b2a21; }
@@ -311,6 +312,7 @@
       .level-hud { gap: 8px; padding: 7px 8px; }
       .hud-metric { min-width: 62px; }
       .hud-subtitle { font-size: .74rem; }
+      .hud-save-status { font-size: .55rem; }
       .level-hud .label { font-size: .58rem; }
       .control-row { gap: 8px; padding: 7px 9px; }
       .rhythm { gap: 9px; }
@@ -361,6 +363,7 @@
       <div class="hud-level">
         <span class="label">Level 1 · Intro</span>
         <span class="hud-subtitle">Percussion amphitheater</span>
+        <span class="hud-save-status" id="save-status" aria-live="polite">Progress autosaves locally</span>
       </div>
       <div class="hud-metric">
         <span class="label">Global score</span>
@@ -429,23 +432,119 @@
       const globalScore = document.querySelector("#global-score");
       const hudProgress = document.querySelector("#hud-progress");
       const resetButton = document.querySelector("#reset-button");
+      const saveStatus = document.querySelector("#save-status");
       const heldKeys = new Set();
+      const checkpointKey = "marimba-thermopile.level1.v1";
       let nodes;
       let selectedId;
       let completed;
       let frozenScore;
 
-      function reset(message = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.", focusRetry = false) {
-        nodes = openingNodes.map(node => ({
+      function openingLayout() {
+        return openingNodes.map(node => ({
           ...node,
           position: { ...node.position },
           state: "idle"
         }));
+      }
+
+      function saveCheckpoint() {
+        const checkpoint = {
+          version: 1,
+          nodes: nodes.map(node => ({
+            id: node.id,
+            rail: node.position.rail,
+            slot: node.position.slot
+          }))
+        };
+        try {
+          window.localStorage.setItem(checkpointKey, JSON.stringify(checkpoint));
+          saveStatus.textContent = "Saved on this device";
+          return true;
+        } catch {
+          saveStatus.textContent = "Local save unavailable";
+          return false;
+        }
+      }
+
+      function restoreCheckpoint() {
+        let serialized;
+        try {
+          serialized = window.localStorage.getItem(checkpointKey);
+        } catch {
+          saveStatus.textContent = "Local save unavailable";
+          return "unavailable";
+        }
+        if (serialized === null) return "new";
+
+        let checkpoint;
+        try {
+          checkpoint = JSON.parse(serialized);
+        } catch {
+          saveStatus.textContent = "Saved checkpoint is invalid";
+          statusElement.textContent = "Could not read the saved layout. Starting a fresh Level 1.";
+          return "invalid";
+        }
+        if (!checkpoint || checkpoint.version !== 1 || !Array.isArray(checkpoint.nodes)
+          || checkpoint.nodes.length !== openingNodes.length) {
+          saveStatus.textContent = "Saved checkpoint is invalid";
+          statusElement.textContent = "Saved layout does not match this level. Starting a fresh Level 1.";
+          return "invalid";
+        }
+
+        const restoredNodes = openingLayout();
+        const seenIds = new Set();
+        const seenPositions = new Set();
+        for (const position of checkpoint.nodes) {
+          if (!position || typeof position !== "object") {
+            saveStatus.textContent = "Saved checkpoint is invalid";
+            statusElement.textContent = "Saved layout has invalid node data. Starting a fresh Level 1.";
+            return "invalid";
+          }
+          const node = restoredNodes.find(item => item.id === position.id);
+          const key = `${position.rail}:${position.slot}`;
+          if (!node || seenIds.has(position.id) || !railIds.includes(position.rail)
+            || !Number.isInteger(position.slot) || position.slot < 0 || position.slot > 1
+            || seenPositions.has(key)) {
+            saveStatus.textContent = "Saved checkpoint is invalid";
+            statusElement.textContent = "Saved layout has invalid node positions. Starting a fresh Level 1.";
+            return "invalid";
+          }
+          node.position = { rail: position.rail, slot: position.slot };
+          seenIds.add(position.id);
+          seenPositions.add(key);
+        }
+        if (seenIds.size !== openingNodes.length
+          || railIds.some(rail => {
+            const charges = restoredNodes
+              .filter(node => node.position.rail === rail)
+              .map(node => node.charge);
+            return new Set(charges).size !== charges.length;
+          })) {
+          saveStatus.textContent = "Saved checkpoint is invalid";
+          statusElement.textContent = "Saved layout violates the rail rules. Starting a fresh Level 1.";
+          return "invalid";
+        }
+
+        nodes = restoredNodes;
+        selectedId = null;
+        completed = isSolved();
+        frozenScore = completed ? reserveCollected() : null;
+        saveStatus.textContent = "Resumed saved game";
+        statusElement.textContent = completed
+          ? "Saved game resumed. Thermopile balanced; both auxiliary doors remain powered."
+          : "Saved game resumed. Your node positions and heat progress are restored.";
+        return "restored";
+      }
+
+      function reset(message = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.", focusRetry = false) {
+        nodes = openingLayout();
         selectedId = null;
         completed = false;
         frozenScore = null;
         heldKeys.clear();
         statusElement.textContent = message;
+        saveCheckpoint();
         render();
         if (focusRetry) resetButton.focus();
       }
@@ -575,6 +674,7 @@
         movingNode.position = { rail, slot };
         selectedId = null;
         completed = isSolved();
+        saveCheckpoint();
         statusElement.textContent = completed
           ? "Thermopile balanced. The collector is full and both auxiliary doors are powered."
           : `Node routed. The collector holds ${reserveCollected()} of 8 heat reserve.`;
@@ -609,7 +709,16 @@
       resetButton.addEventListener("click", () => {
         reset("Retry: opening layout and score restored. This untimed level has no failure state.", true);
       });
-      reset();
+      if (restoreCheckpoint() === "new") {
+        nodes = openingLayout();
+        selectedId = null;
+        completed = false;
+        frozenScore = null;
+        statusElement.textContent = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.";
+        render();
+      } else {
+        render();
+      }
     })();
   </script>
 </body>

@@ -119,3 +119,29 @@ test("R retries a changed layout and clears selection and progress", async ({ pa
   await expect(page.locator(".node[aria-pressed='true']")).toHaveCount(0);
   expect(await readLayout(page)).toEqual(openingLayout);
 });
+
+test("node positions, heat, and completed doors resume from the local checkpoint", async ({ page }) => {
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  await expect(page.locator("#save-status")).toHaveText("Saved on this device");
+
+  await page.reload();
+
+  await expect(page.locator("#save-status")).toHaveText("Resumed saved game");
+  await expect(page.locator("#status")).toContainText("node positions and heat progress are restored");
+  await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-position", "A:1");
+  await expect(page.locator(".node[aria-pressed='true']")).toHaveCount(0);
+  await expect(page.locator("#global-score")).toHaveText("+4");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#door")).toHaveAttribute("data-state", "idle");
+
+  await routeCoolingNode(page, "cooling-b", "B:1");
+  await page.reload();
+
+  await expect(page.locator("#save-status")).toHaveText("Resumed saved game");
+  await expect(page.locator("#status")).toContainText("both auxiliary doors remain powered");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator("#global-score")).toHaveText("+8");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
+  await expect(page.locator("#door")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator(".node[data-state='completed']")).toHaveCount(4);
+});
