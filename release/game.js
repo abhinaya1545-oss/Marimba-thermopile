@@ -696,7 +696,7 @@
 
   canvas.addEventListener("pointerdown", event => {
     if (event.isTrusted) unlockAudio();
-    canvas.focus();
+    canvas.focus({ preventScroll: true });
     const point = canvasCoordinates(event);
     const object = hitTest(point);
     state.pointerObjects = sceneObjects();
@@ -768,6 +768,7 @@
       spentRails: [...state.chargedRails],
       completedStages: { ...state.completedStages },
       selectedId: state.selectedId,
+      cursorIndex: state.cursorIndex,
       timerActive: state.intervalId !== null,
       timerStarts: state.timerStarts,
       level: config().name,
