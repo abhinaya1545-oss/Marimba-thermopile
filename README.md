@@ -47,3 +47,5 @@ score, collector, doors, node state, level progression, warning/active/recovery
 timing boundaries, incomplete and completed final clearance, retry behavior,
 audio cue separation and a fully muted two-stage run, one-time door charges,
 local save/resume, routes, near misses, and held-key repeat input.
+
+The latest recorded run is available in [TEST_RESULTS.md](TEST_RESULTS.md).

@@ -41,6 +41,13 @@ async function routeCoolingNode(page, nodeId, slotPosition) {
   await clickAtSpriteCenter(page, page.locator(`.slot[data-position="${slotPosition}"]`));
 }
 
+async function routeNodeWithKeyboard(page, nodeId, slotPosition) {
+  await page.locator(`[data-node-id="${nodeId}"]`).focus();
+  await page.keyboard.press("Enter");
+  await page.locator(`.slot[data-position="${slotPosition}"]`).focus();
+  await page.keyboard.press("Enter");
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto(gameUrl);
   await page.evaluate(() => localStorage.removeItem("marimba-thermopile.level1.v1"));
@@ -445,4 +452,73 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
     JSON.parse(localStorage.getItem("marimba-thermopile.level1.v1")).completedStages
   );
   expect(stagesAfterPlayAgain).toEqual({ 1: false, 2: false });
+});
+
+test("both stages run in sequence with pointer and keyboard boundaries and three restarts", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-31T12:00:00") });
+  await page.clock.pauseAt(new Date("2026-12-31T12:00:00"));
+
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "inactive");
+  await routeNodeWithKeyboard(page, "cooling-a", "A:1");
+  await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-position", "A:1");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
+
+  await routeCoolingNode(page, "cooling-b", "C:1");
+  const cSlot = await spriteBounds(page.locator('.slot[data-position="C:1"]'));
+  await page.mouse.click(cSlot.x + cSlot.width + 3, cSlot.y + cSlot.height / 2);
+  await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "C:1");
+  await page.keyboard.press("r");
+  expect(await readLayout(page)).toEqual(openingLayout);
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "1");
+
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  await routeCoolingNode(page, "cooling-b", "B:1");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator("#next-button")).toBeVisible();
+  await page.locator("#next-button").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "warning");
+
+  await routeNodeWithKeyboard(page, "cooling-c", "A:1");
+  await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "D:1");
+  await expect(page.locator('.slot[data-position="A:1"]')).toHaveAttribute("data-action", "invalid");
+
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await page.locator('.slot[data-position="A:1"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "A:1");
+
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await routeNodeWithKeyboard(page, "ember-c", "C:1");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator("#collector-value")).toHaveText("12 / 12 reserve");
+
+  await page.locator("#reset-button").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 12 reserve");
+
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await routeNodeWithKeyboard(page, "cooling-c", "A:1");
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await routeNodeWithKeyboard(page, "ember-c", "C:1");
+  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "victory");
+
+  await page.locator("#result-retry").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "1");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "idle");
+  expect(await readLayout(page)).toEqual(openingLayout);
+
+  await page.keyboard.press("r");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "1");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator(".node[aria-pressed='true']")).toHaveCount(0);
+  await expect(page.locator("#game-result")).toBeHidden();
+  expect(await railsHaveNoLikeCharges(page)).toBe(true);
 });
