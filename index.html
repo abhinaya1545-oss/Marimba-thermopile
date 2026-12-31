@@ -35,7 +35,7 @@
     .game {
       width: min(960px, 100%);
       margin: 0 auto;
-      padding: 34px 24px 48px;
+      padding: 20px 24px 28px;
     }
 
     .eyebrow, .label, .object-meta, .status-line, .rail-heading, .phase-label {
@@ -45,15 +45,15 @@
     }
 
     .eyebrow { color: var(--ember); font-size: .74rem; }
-    h1 { margin: 8px 0; font-size: clamp(1.8rem, 5vw, 3rem); letter-spacing: -.04em; }
-    .intro { max-width: 620px; margin: 0; color: #bac4be; line-height: 1.55; }
+    h1 { margin: 5px 0; font-size: clamp(1.8rem, 5vw, 3rem); letter-spacing: -.04em; }
+    .intro { max-width: 560px; margin: 0; color: #bac4be; line-height: 1.45; }
 
     .topline {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 24px;
-      margin-bottom: 28px;
+      margin-bottom: 15px;
     }
 
     .door {
@@ -87,6 +87,23 @@
     .label { color: var(--muted); font-size: .67rem; }
     .door-value { margin-top: 5px; color: #e8e6d8; font-family: Consolas, monospace; }
 
+    .level-hud {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 11px;
+      padding: 9px 14px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #182120;
+    }
+    .hud-level, .hud-metric { display: grid; gap: 3px; }
+    .hud-subtitle { color: #d3dbd1; font-size: .84rem; }
+    .hud-metric { min-width: 76px; text-align: right; }
+    .hud-value { color: var(--green); font: 700 .95rem Consolas, monospace; }
+    .level-hud[data-state="completed"] { border-color: #708f61; background: #1b2a21; }
+
     .control-row {
       display: flex;
       align-items: center;
@@ -109,7 +126,7 @@
     }
     [data-phase="dampener"] .phase-light { background: #da7972; box-shadow: 0 0 0 4px #da797222; }
     [data-phase="off-beat"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e33; }
-    .phase-label { display: block; margin-top: 3px; font-size: .78rem; }
+    .phase-label { display: block; margin-top: 3px; color: var(--muted); font-size: .78rem; }
     [data-phase="off-beat"] .phase-label { color: var(--green); }
     [data-phase="dampener"] .phase-label { color: #f1988d; }
 
@@ -131,7 +148,7 @@
 
     .status-line {
       min-height: 22px;
-      margin: 13px 2px 22px;
+      margin: 10px 2px 14px;
       color: #bdc7bf;
       font-size: .72rem;
       letter-spacing: .06em;
@@ -139,7 +156,7 @@
     }
 
     .board {
-      padding: 21px;
+      padding: 16px;
       border: 1px solid #34423e;
       border-radius: 14px;
       background: linear-gradient(145deg, #1b2523, #151d1d);
@@ -149,7 +166,7 @@
       display: flex;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 17px;
+      margin-bottom: 12px;
     }
     .board-header .label { font-size: .68rem; }
     .legend { display: flex; gap: 14px; color: var(--muted); font-size: .78rem; }
@@ -273,12 +290,16 @@
     }
 
     @media (max-width: 620px) {
-      .game { padding: 24px 15px 35px; }
+      .game { padding: 16px 15px 24px; }
       .topline { flex-direction: column; }
       .door { display: grid; grid-template-columns: 48px 1fr; flex: auto; width: 100%; align-items: center; text-align: left; }
       .door-art { grid-row: span 2; margin: 0; }
       .controls { flex-direction: column; }
       .controls .button { padding: 8px 10px; }
+      .level-hud { gap: 8px; padding: 9px; }
+      .hud-metric { min-width: 62px; }
+      .hud-subtitle { font-size: .74rem; }
+      .level-hud .label { font-size: .58rem; }
       .board { padding: 15px 10px; }
       .rails { gap: 7px; }
       .rail { padding: 8px 6px; }
@@ -296,9 +317,9 @@
   <main class="game">
     <header class="topline">
       <div>
-        <div class="eyebrow">G1421 · Interactive objects</div>
+        <div class="eyebrow">G1421 · Level 1</div>
         <h1>The Quiet Between Strikes</h1>
-        <p class="intro">Route cooling ember through the thermopile rails to release the auxiliary doors. Never place two nodes of the same charge on one rail.</p>
+        <p class="intro">Pair cooling and ember nodes to harvest heat gradients and release the auxiliary doors.</p>
       </div>
       <section class="door" id="door" data-shape="door" data-state="idle" data-reserve="0" data-position="right">
         <div class="door-art" aria-hidden="true">⌑</div>
@@ -307,24 +328,38 @@
       </section>
     </header>
 
-    <section class="control-row" id="rhythm" data-shape="pulse" data-state="on-beat" data-reserve="0" data-position="top">
+    <section class="level-hud" id="level-hud" data-shape="hud" data-state="idle" data-reserve="0" data-score="0" data-position="top">
+      <div class="hud-level">
+        <span class="label">Level 1 · Intro</span>
+        <span class="hud-subtitle">Percussion amphitheater</span>
+      </div>
+      <div class="hud-metric">
+        <span class="label">Global score</span>
+        <strong class="hud-value" id="global-score">+0</strong>
+      </div>
+      <div class="hud-metric">
+        <span class="label">Heat to doors</span>
+        <strong class="hud-value" id="hud-progress">0 / 8</strong>
+      </div>
+    </section>
+
+    <section class="control-row" id="rhythm" data-shape="dampener-status" data-state="inactive" data-reserve="0" data-position="top">
       <div class="rhythm">
         <span class="phase-light" aria-hidden="true"></span>
         <div>
           <span class="label">Acoustic dampener</span>
-          <span class="phase-label" id="phase-label" aria-live="polite">On-beat</span>
+          <span class="phase-label" id="phase-label">Inactive · Level 1</span>
         </div>
       </div>
       <div class="controls">
-        <button class="button primary" id="pulse-button" type="button">Advance pulse</button>
-        <button class="button" id="reset-button" type="button">Reset layout</button>
+        <button class="button" id="reset-button" type="button">Reset level</button>
       </div>
     </section>
-    <p class="status-line" id="status" role="status" aria-live="polite">Opening arrangement loaded. Select a node, then wait for the off-beat to move it.</p>
+    <p class="status-line" id="status" role="status" aria-live="polite">Level 1 ready. Pair each cooling node with an ember node; acoustic dampeners are inactive.</p>
 
     <section class="board" id="board" aria-label="Thermopile network" data-position="center" data-shape="network" data-state="idle" data-reserve="8">
       <div class="board-header">
-        <span class="label">Thermopile network · 3 rails</span>
+        <span class="label">Two-node thermopile · 2 doors</span>
         <div class="legend" aria-label="Node charge legend">
           <span class="legend-item"><span class="legend-shape ember"></span> Ember</span>
           <span class="legend-item"><span class="legend-shape cool"></span> Cooling</span>
@@ -335,8 +370,8 @@
         <span class="collector-title">Thermal collector</span>
         <span class="collector-value" id="collector-value">0 / 8 reserve</span>
       </section>
-      <p class="bindings"><strong>Bindings:</strong> Pointer — click a node, then an empty slot. Keyboard — <kbd>Tab</kbd> to that same node or slot and press <kbd>Enter</kbd> or <kbd>Space</kbd>. <kbd>Enter</kbd>/<kbd>Space</kbd> also activate the pulse and reset controls.</p>
-      <p class="footer-note">Select a node, advance the pulse to <strong>OFF-BEAT</strong>, then place it in an empty slot. A movement spends the off-beat window. Pair each rail's ember and cooling nodes to charge the doors.</p>
+      <p class="bindings"><strong>Bindings:</strong> Pointer — click a node, then an empty slot. Keyboard — <kbd>Tab</kbd> to that same node or slot and press <kbd>Enter</kbd> or <kbd>Space</kbd>. Use either key to reset the level.</p>
+      <p class="footer-note">Select a cooling node and place it beside an ember on Rail A or B. Each balanced pair adds heat to the collector; no timing window is needed in this introduction.</p>
     </section>
   </main>
 
@@ -349,21 +384,22 @@
         { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } }
       ];
       const railIds = ["A", "B", "C"];
-      const phases = ["on-beat", "dampener", "off-beat"];
       const board = document.querySelector("#board");
       const railsElement = document.querySelector("#rails");
       const rhythmElement = document.querySelector("#rhythm");
-      const phaseLabel = document.querySelector("#phase-label");
       const statusElement = document.querySelector("#status");
       const doorElement = document.querySelector("#door");
       const doorValue = document.querySelector("#door-value");
       const collectorElement = document.querySelector("#collector");
       const collectorValue = document.querySelector("#collector-value");
+      const levelHud = document.querySelector("#level-hud");
+      const globalScore = document.querySelector("#global-score");
+      const hudProgress = document.querySelector("#hud-progress");
       const heldKeys = new Set();
       let nodes;
       let selectedId;
-      let phaseIndex;
       let completed;
+      let frozenScore;
 
       function reset() {
         nodes = openingNodes.map(node => ({
@@ -372,9 +408,9 @@
           state: "idle"
         }));
         selectedId = null;
-        phaseIndex = 0;
         completed = false;
-        statusElement.textContent = "Opening arrangement loaded. Select a node, then wait for the off-beat to move it.";
+        frozenScore = null;
+        statusElement.textContent = "Level 1 ready. Pair each cooling node with an ember node; acoustic dampeners are inactive.";
         render();
       }
 
@@ -403,10 +439,15 @@
       }
 
       function render(focusNodeId) {
-        const phase = phases[phaseIndex];
         const reserve = reserveCollected();
-        rhythmElement.dataset.state = phase;
-        phaseLabel.textContent = phase === "off-beat" ? "Off-beat · safe window" : phase.replace("-", " ");
+        if (completed && frozenScore === null) frozenScore = reserve;
+        const score = frozenScore === null ? reserve : frozenScore;
+        levelHud.dataset.state = completed ? "completed" : "idle";
+        levelHud.dataset.reserve = String(reserve);
+        levelHud.dataset.score = String(score);
+        globalScore.textContent = `+${score}`;
+        hudProgress.textContent = `${reserve} / 8`;
+        rhythmElement.dataset.state = "inactive";
         doorElement.dataset.state = completed ? "completed" : "idle";
         doorElement.dataset.reserve = String(reserve);
         doorValue.textContent = `${reserve} / 8 reserve`;
@@ -474,7 +515,9 @@
           if (completed) return;
           const node = nodes.find(item => item.id === nodeElement.dataset.nodeId);
           selectedId = selectedId === node.id ? null : node.id;
-          statusElement.textContent = selectedId ? `${node.name} selected. Move only on the off-beat.` : "Selection cleared.";
+          statusElement.textContent = selectedId
+            ? `${node.name} selected. Place it beside an ember; dampeners are inactive.`
+            : "Selection cleared.";
           render(event.detail === 0 ? node.id : null);
           return;
         }
@@ -483,10 +526,6 @@
         if (!slotElement || !selectedId || completed) return;
         const [rail, slotText] = slotElement.dataset.position.split(":");
         const slot = Number(slotText);
-        if (phaseIndex !== phases.indexOf("off-beat")) {
-          statusElement.textContent = "The acoustic dampener is active. Wait for the off-beat before moving a node.";
-          return;
-        }
         if (nodeAt(rail, slot)) {
           statusElement.textContent = "That slot is occupied. Choose an empty slot.";
           return;
@@ -499,17 +538,16 @@
 
         movingNode.position = { rail, slot };
         selectedId = null;
-        phaseIndex = 0;
         completed = isSolved();
         statusElement.textContent = completed
           ? "Thermopile balanced. The collector is full and both auxiliary doors are powered."
-          : "Node moved. The off-beat is spent; listen for the next safe window.";
+          : `Node routed. The collector holds ${reserveCollected()} of 8 heat reserve.`;
         render(event.detail === 0 ? movingNode.id : null);
       });
 
       document.addEventListener("keydown", event => {
         if (event.key !== "Enter" && event.code !== "Space") return;
-        const target = event.target.closest?.("#rails .node, #rails .slot, #pulse-button, #reset-button");
+        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button");
         if (!target) return;
         if (heldKeys.has(event.code) || event.repeat) {
           event.preventDefault();
@@ -521,17 +559,6 @@
       });
       document.addEventListener("keyup", event => heldKeys.delete(event.code));
       window.addEventListener("blur", () => heldKeys.clear());
-
-      document.querySelector("#pulse-button").addEventListener("click", () => {
-        if (completed) return;
-        phaseIndex = (phaseIndex + 1) % phases.length;
-        statusElement.textContent = phases[phaseIndex] === "off-beat"
-          ? "Off-beat window open. Make one adjustment now."
-          : phases[phaseIndex] === "dampener"
-            ? "Acoustic dampener ringing. Wait for the off-beat."
-            : "On-beat. The next pulse enters the dampener.";
-        render();
-      });
 
       document.querySelector("#reset-button").addEventListener("click", reset);
       reset();
