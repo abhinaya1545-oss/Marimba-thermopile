@@ -25,10 +25,17 @@ ends recovery immediately. Level and node positions autosave, while phase and
 selection reset on reload. Shared placement controls and the one-charge-per-
 rail rule are unchanged.
 
+Clearance requires both stages to be completed. Level 2's **Check final
+clearance** button reports the first unmet condition; a completed Level 2 board
+shows the single final-victory result. **Retry level** restores the Level 2
+opening while keeping the tutorial clear, and **Play again** resets both stages
+to the original Level 1 layout.
+
 ## Interaction tests
 
 Run `npm install`, `npx playwright install chromium`, then `npm test`. The
 Playwright tests click at the center of rendered object bounds and assert the
 score, collector, doors, node state, level progression, warning/active/recovery
-timing boundaries, and local save/resume behavior for routes, near misses, and
-held-key repeat input.
+timing boundaries, incomplete and completed final clearance, retry behavior,
+and local save/resume behavior for routes, near misses, and held-key repeat
+input.

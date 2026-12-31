@@ -683,19 +683,8 @@
             && checkpoint.constraints.movesPerOffBeat === 1
           : checkpoint.version >= 4
             ? checkpoint.constraints
-              && (checkpoint.version === 4
-                ? checkpoint.constraints.moveOnlyDuringRecovery === savedConfig.constraints.moveOnlyDuringRecovery
-                  && checkpoint.constraints.movesPerRecovery === savedConfig.constraints.movesPerRecovery
-                : checkpoint.constraints.moveOnlyDuringRecovery === savedConfig.constraints.moveOnlyDuringRecovery
-                  && checkpoint.constraints.movesPerRecovery === savedConfig.constraints.movesPerRecovery
-                  && (savedLevel === 1 || checkpoint.constraints.warningDurationMs === savedConfig.constraints.warningDurationMs
-                    && checkpoint.constraints.activeDurationMs === savedConfig.constraints.activeDurationMs
-                    && checkpoint.constraints.recoveryDurationMs === savedConfig.constraints.recoveryDurationMs))
-              && (checkpoint.version === 4 && savedLevel === 2
-                ? checkpoint.constraints.warningDurationMs === savedConfig.constraints.warningDurationMs
-                  && checkpoint.constraints.activeDurationMs === savedConfig.constraints.activeDurationMs
-                  && checkpoint.constraints.recoveryDurationMs === savedConfig.constraints.recoveryDurationMs
-                : true)
+              && checkpoint.constraints.moveOnlyDuringRecovery === savedConfig.constraints.moveOnlyDuringRecovery
+              && checkpoint.constraints.movesPerRecovery === savedConfig.constraints.movesPerRecovery
               && (savedLevel === 1
                 || checkpoint.constraints.warningDurationMs === savedConfig.constraints.warningDurationMs
                   && checkpoint.constraints.activeDurationMs === savedConfig.constraints.activeDurationMs
@@ -710,6 +699,18 @@
           saveStatus.textContent = "Saved checkpoint is invalid";
           statusElement.textContent = "Saved layout does not match this level. Starting a fresh Level 1.";
           return "invalid";
+        }
+        let restoredStages = savedLevel === 2 ? { 1: true, 2: false } : { 1: false, 2: false };
+        if (checkpoint.version === 5) {
+          const stages = checkpoint.completedStages;
+          if (!stages || typeof stages[1] !== "boolean" || typeof stages[2] !== "boolean"
+            || (savedLevel === 2 && !stages[1])
+            || (savedLevel === 1 && stages[2])) {
+            saveStatus.textContent = "Saved checkpoint is invalid";
+            statusElement.textContent = "Saved stage completion data is inconsistent. Starting a fresh Level 1.";
+            return "invalid";
+          }
+          restoredStages = { 1: stages[1], 2: stages[2] };
         }
 
         const restoredNodes = openingLayout(savedLevel);
@@ -754,16 +755,34 @@
         movesInWindow = 0;
         phaseStartedAt = 0;
         completed = isSolved();
+        if (checkpoint.version < 5) {
+          if (savedLevel === 1 && completed) restoredStages[1] = true;
+          if (savedLevel === 2 && completed) restoredStages[2] = true;
+        } else if (restoredStages[savedLevel] !== completed) {
+          saveStatus.textContent = "Saved checkpoint is invalid";
+          statusElement.textContent = "Saved stage completion does not match the saved layout. Starting a fresh Level 1.";
+          return "invalid";
+        }
+        if (restoredStages[2] && (!completed || !restoredStages[1])) {
+          saveStatus.textContent = "Saved checkpoint is invalid";
+          statusElement.textContent = "Saved final victory does not match the saved node layout. Starting a fresh Level 1.";
+          return "invalid";
+        }
+        completedStages = restoredStages;
         frozenScore = completed ? reserveCollected() : null;
         saveStatus.textContent = "Resumed saved game";
         statusElement.textContent = completed
           ? `Saved game resumed. Thermopile balanced; all ${savedConfig.goalRails.length} auxiliary doors remain powered.`
           : "Saved game resumed. Your node positions and heat progress are restored.";
+        if (completedStages[2]) showResult("victory", "Final victory", "Both amphitheater stages are cleared and all five auxiliary doors are powered.");
         return "restored";
       }
 
       function reset(message, focusRetry = false) {
         stopDampenerCycle();
+        clearResult();
+        if (currentLevel === 1) completedStages = { 1: false, 2: false };
+        else completedStages[2] = false;
         nodes = openingLayout();
         railIds = config().railIds;
         selectedId = null;
@@ -805,6 +824,50 @@
         }) && nodes.every(node => config().goalRails.includes(node.position.rail));
       }
 
+      function finalClearanceReason() {
+        if (!completedStages[1]) return "Level 1 is not cleared; power both tutorial doors first.";
+        if (currentLevel !== 2) return "Enter Level 2 after the tutorial before checking final clearance.";
+
+        for (const railId of railIds) {
+          const charges = nodes.filter(node => node.position.rail === railId).map(node => node.charge);
+          if (new Set(charges).size !== charges.length) {
+            return `Rail ${railId} still has identically charged nodes touching the same rail.`;
+          }
+        }
+        const strandedNode = nodes.find(node => !config().goalRails.includes(node.position.rail));
+        if (strandedNode) {
+          return `${strandedNode.name} remains on Rail ${strandedNode.position.rail}; route every node onto a powered door rail.`;
+        }
+        for (const railId of config().goalRails) {
+          const railNodes = nodes.filter(node => node.position.rail === railId);
+          if (railNodes.length !== 2
+            || !railNodes.some(node => node.charge === "ember")
+            || !railNodes.some(node => node.charge === "cooling")) {
+            return `Rail ${railId} needs exactly one ember and one cooling node to power its door.`;
+          }
+        }
+        if (reserveCollected() !== targetReserve()) {
+          return `The collector has ${reserveCollected()} of ${targetReserve()} heat; every door needs a complete ember-cooling pair.`;
+        }
+        if (!completedStages[2]) return "Complete every Level 2 rail with a valid recovery-window move.";
+        return null;
+      }
+
+      function clearResult() {
+        resultPanel.hidden = true;
+        resultPanel.dataset.result = "none";
+        resultTitle.textContent = "";
+        resultReason.textContent = "";
+      }
+
+      function showResult(type, title, reason) {
+        resultPanel.dataset.result = type;
+        resultTitle.textContent = title;
+        resultReason.textContent = reason;
+        resultRetryButton.textContent = type === "victory" ? "Play again" : "Retry level";
+        resultPanel.hidden = false;
+      }
+
       function nodeAt(rail, slot) {
         return nodes.find(node => node.position.rail === rail && node.position.slot === slot);
       }
@@ -831,6 +894,7 @@
         globalScore.textContent = `+${score}`;
         hudProgress.textContent = `${reserve} / ${maximumReserve}`;
         nextButton.hidden = currentLevel !== 1 || !completed;
+        victoryCheckButton.hidden = currentLevel !== 2;
         doorElement.dataset.state = completed ? "completed" : "idle";
         doorElement.dataset.reserve = String(reserve);
         doorValue.textContent = `${reserve} / ${maximumReserve} reserve`;
@@ -902,6 +966,7 @@
         const nodeElement = event.target.closest("[data-node-id]");
         if (nodeElement) {
           if (completed) return;
+          clearResult();
           const node = nodes.find(item => item.id === nodeElement.dataset.nodeId);
           selectedId = selectedId === node.id ? null : node.id;
           statusElement.textContent = selectedId
@@ -915,6 +980,7 @@
 
         const slotElement = event.target.closest(".slot");
         if (!slotElement || !selectedId || completed) return;
+        clearResult();
         const [rail, slotText] = slotElement.dataset.position.split(":");
         const slot = Number(slotText);
         if (config().constraints.moveOnlyDuringRecovery && phases[phaseIndex] !== "recovery") {
@@ -944,12 +1010,21 @@
           if (movesInWindow === 0) enterPhase(0);
         }
         completed = isSolved();
+        if (completed) {
+          if (currentLevel === 1) completedStages[1] = true;
+          else completedStages[2] = true;
+        }
         if (completed) stopDampenerCycle();
         saveCheckpoint();
         statusElement.textContent = completed
           ? `Thermopile balanced. All ${config().goalRails.length} auxiliary doors are powered.`
           : `Node routed. The collector holds ${reserveCollected()} of ${targetReserve()} heat reserve.`;
         render(event.detail === 0 ? movingNode.id : null);
+        if (completed && currentLevel === 2) {
+          const reason = finalClearanceReason();
+          if (reason) showResult("incomplete", "Final clearance denied", reason);
+          else showResult("victory", "Final victory", "Both amphitheater stages are cleared and all five auxiliary doors are powered.");
+        }
       });
 
       document.addEventListener("keydown", event => {
@@ -964,7 +1039,7 @@
           return;
         }
         if (event.key !== "Enter" && event.code !== "Space") return;
-        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button, #next-button");
+        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button, #next-button, #victory-check, #result-retry");
         if (!target) return;
         if (heldKeys.has(event.code) || event.repeat) {
           event.preventDefault();
@@ -983,7 +1058,23 @@
         reset("Level 2 ready. Watch the warning, avoid the active interval, and move during recovery.");
       });
 
+      victoryCheckButton.addEventListener("click", () => {
+        const reason = finalClearanceReason();
+        if (reason) showResult("incomplete", "Final clearance denied", reason);
+        else showResult("victory", "Final victory", "Both amphitheater stages are cleared and all five auxiliary doors are powered.");
+      });
+
       resetButton.addEventListener("click", () => {
+        reset(retryMessage("Retry"), true);
+      });
+
+      resultRetryButton.addEventListener("click", () => {
+        if (resultPanel.dataset.result === "victory") {
+          currentLevel = 1;
+          completedStages = { 1: false, 2: false };
+          reset("Play again: both amphitheater stages have been reset to the Level 1 opening.");
+          return;
+        }
         reset(retryMessage("Retry"), true);
       });
 

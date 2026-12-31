@@ -256,25 +256,20 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
   await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "warning");
   await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "A:1");
 
-  await clickAtSpriteCenter(page, page.locator('[data-node-id="ember-c"]'));
-  await page.clock.runFor(7000);
-  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "warning");
-  await clickAtSpriteCenter(page, page.locator('.slot[data-position="C:1"]'));
-  await expect(page.locator("#status")).toContainText("Dampener warning");
-  await expect(page.locator('[data-node-id="ember-c"]')).toHaveAttribute("data-position", "D:0");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 12 reserve");
+  await clickAtSpriteCenter(page, page.locator("#victory-check"));
+  await expect(page.locator("#game-result")).toBeVisible();
+  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "incomplete");
+  await expect(page.locator("#result-title")).toHaveText("Final clearance denied");
+  await expect(page.locator("#result-reason")).toHaveText(
+    "Ember III remains on Rail D; route every node onto a powered door rail."
+  );
+  await expect(page.locator("#game-result")).toHaveCount(1);
+  await expect(page.locator("#result-retry")).toHaveText("Retry level");
 
-  await page.clock.runFor(5200);
-  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
-  await clickAtSpriteCenter(page, page.locator('.slot[data-position="C:1"]'));
-  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
-  await expect(page.locator("#collector-value")).toHaveText("12 / 12 reserve");
-  await expect(page.locator("#door")).toHaveAttribute("data-state", "completed");
-  await expect(page.locator(".node[data-state='completed']")).toHaveCount(6);
-  expect(await railsHaveNoLikeCharges(page)).toBe(true);
-
-  await clickAtSpriteCenter(page, page.locator("#reset-button"));
+  await clickAtSpriteCenter(page, page.locator("#result-retry"));
+  await expect(page.locator("#game-result")).toBeHidden();
   await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
-  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "idle");
   await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "warning");
   await expect(page.locator("#collector-value")).toHaveText("4 / 12 reserve");
   expect(await readLayout(page)).toEqual([
@@ -285,4 +280,50 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
     ["ember-b", "B:0"],
     ["ember-c", "D:0"]
   ]);
+  const stagesAfterRetry = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("marimba-thermopile.level1.v1")).completedStages
+  );
+  expect(stagesAfterRetry).toEqual({ 1: true, 2: false });
+
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await clickAtSpriteCenter(page, page.locator('[data-node-id="cooling-c"]'));
+  await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "warning");
+
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await clickAtSpriteCenter(page, page.locator('[data-node-id="ember-c"]'));
+  await clickAtSpriteCenter(page, page.locator('.slot[data-position="C:1"]'));
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator("#collector-value")).toHaveText("12 / 12 reserve");
+  await expect(page.locator("#door")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator(".node[data-state='completed']")).toHaveCount(6);
+  expect(await railsHaveNoLikeCharges(page)).toBe(true);
+  await expect(page.locator("#game-result")).toBeVisible();
+  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "victory");
+  await expect(page.locator("#result-title")).toHaveText("Final victory");
+  await expect(page.locator("#result-reason")).toHaveText(
+    "Both amphitheater stages are cleared and all five auxiliary doors are powered."
+  );
+  await expect(page.locator("#game-result")).toHaveCount(1);
+  await expect(page.locator("#result-retry")).toHaveText("Play again");
+
+  await page.reload();
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator("#game-result")).toBeVisible();
+  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "victory");
+  await expect(page.locator("#game-result")).toHaveCount(1);
+
+  await clickAtSpriteCenter(page, page.locator("#result-retry"));
+  await expect(page.locator("#game-result")).toBeHidden();
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "1");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator("#next-button")).toBeHidden();
+  expect(await readLayout(page)).toEqual(openingLayout);
+  const stagesAfterPlayAgain = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("marimba-thermopile.level1.v1")).completedStages
+  );
+  expect(stagesAfterPlayAgain).toEqual({ 1: false, 2: false });
 });
