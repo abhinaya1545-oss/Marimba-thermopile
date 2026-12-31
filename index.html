@@ -141,6 +141,20 @@
     .button:focus-visible, .slot:focus-visible, .node:focus-visible { outline: 2px solid white; outline-offset: 3px; }
     .button.primary { border-color: #8b9d78; color: var(--green); }
     .controls { display: flex; gap: 8px; }
+    .retry-guidance {
+      display: grid;
+      gap: 3px;
+      color: var(--muted);
+      font-size: .68rem;
+    }
+    .retry-guidance kbd {
+      padding: 1px 4px;
+      border: 1px solid #53625d;
+      border-radius: 4px;
+      background: #202b28;
+      color: #e8e6d8;
+      font: .65rem Consolas, monospace;
+    }
 
     .status-line {
       min-height: 22px;
@@ -302,6 +316,7 @@
       .rhythm { gap: 9px; }
       .phase-label { font-size: .7rem; }
       .control-row .button { min-height: 34px; padding: 5px 9px; }
+      .retry-guidance { font-size: .61rem; }
       .status-line { min-height: 0; margin: 5px 1px 8px; font-size: .67rem; line-height: 1.25; }
       .board { padding: 9px 7px; }
       .board-header { margin-bottom: 7px; }
@@ -366,7 +381,11 @@
         </div>
       </div>
       <div class="controls">
-        <button class="button" id="reset-button" type="button">Reset level</button>
+        <div class="retry-guidance">
+          <span>Untimed · no failure condition</span>
+          <span>Retry anytime · press <kbd>R</kbd></span>
+        </div>
+        <button class="button" id="reset-button" type="button">Retry level</button>
       </div>
     </section>
     <p class="status-line" id="status" role="status" aria-live="polite">Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.</p>
@@ -409,13 +428,14 @@
       const levelHud = document.querySelector("#level-hud");
       const globalScore = document.querySelector("#global-score");
       const hudProgress = document.querySelector("#hud-progress");
+      const resetButton = document.querySelector("#reset-button");
       const heldKeys = new Set();
       let nodes;
       let selectedId;
       let completed;
       let frozenScore;
 
-      function reset() {
+      function reset(message = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.", focusRetry = false) {
         nodes = openingNodes.map(node => ({
           ...node,
           position: { ...node.position },
@@ -424,8 +444,10 @@
         selectedId = null;
         completed = false;
         frozenScore = null;
-        statusElement.textContent = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.";
+        heldKeys.clear();
+        statusElement.textContent = message;
         render();
+        if (focusRetry) resetButton.focus();
       }
 
       function reserveCollected() {
@@ -560,6 +582,16 @@
       });
 
       document.addEventListener("keydown", event => {
+        if (event.code === "KeyR" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+          if (heldKeys.has(event.code) || event.repeat) {
+            event.preventDefault();
+            return;
+          }
+          heldKeys.add(event.code);
+          event.preventDefault();
+          reset("Retry (R): opening layout and score restored. This untimed level has no failure state.", true);
+          return;
+        }
         if (event.key !== "Enter" && event.code !== "Space") return;
         const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button");
         if (!target) return;
@@ -574,7 +606,9 @@
       document.addEventListener("keyup", event => heldKeys.delete(event.code));
       window.addEventListener("blur", () => heldKeys.clear());
 
-      document.querySelector("#reset-button").addEventListener("click", reset);
+      resetButton.addEventListener("click", () => {
+        reset("Retry: opening layout and score restored. This untimed level has no failure state.", true);
+      });
       reset();
     })();
   </script>
