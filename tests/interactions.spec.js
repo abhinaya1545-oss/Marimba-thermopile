@@ -3,6 +3,12 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const gameUrl = pathToFileURL(path.resolve(__dirname, "..", "index.html")).href;
+const openingLayout = [
+  ["cooling-a", "B:1"],
+  ["cooling-b", "C:0"],
+  ["ember-a", "A:0"],
+  ["ember-b", "B:0"]
+];
 
 async function spriteBounds(locator) {
   const bounds = await locator.boundingBox();
@@ -13,6 +19,12 @@ async function spriteBounds(locator) {
 async function clickAtSpriteCenter(page, locator) {
   const bounds = await spriteBounds(locator);
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+}
+
+async function readLayout(page) {
+  return page.locator(".node").evaluateAll(nodes =>
+    nodes.map(node => [node.dataset.nodeId, node.dataset.position]).sort()
+  );
 }
 
 async function routeCoolingNode(page, nodeId, slotPosition) {
@@ -55,6 +67,14 @@ test("valid contacts charge both rails and complete the doors", async ({ page })
   await expect(page.locator(".node[data-state='completed']")).toHaveCount(4);
   await clickAtSpriteCenter(page, page.locator('[data-node-id="cooling-a"]'));
   await expect(page.locator("#global-score")).toHaveText("+8");
+
+  await clickAtSpriteCenter(page, page.locator("#reset-button"));
+  await expect(page.locator("#status")).toContainText("no failure state");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator("#global-score")).toHaveText("+4");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  expect(await readLayout(page)).toEqual(openingLayout);
+  await expect(page.locator(".node[data-state='idle']")).toHaveCount(4);
 });
 
 test("a near miss outside the target bounds does not move or credit a node", async ({ page }) => {
@@ -83,4 +103,19 @@ test("holding Enter cannot select or credit the same move twice", async ({ page 
   await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-state", "idle");
   await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
   await expect(page.locator("#door")).toHaveAttribute("data-state", "idle");
+});
+
+test("R retries a changed layout and clears selection and progress", async ({ page }) => {
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  await clickAtSpriteCenter(page, page.locator('[data-node-id="cooling-b"]'));
+
+  await page.keyboard.press("r");
+
+  await expect(page.locator("#status")).toContainText("no failure state");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator("#global-score")).toHaveText("+4");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator(".node[data-state='selected']")).toHaveCount(0);
+  await expect(page.locator(".node[aria-pressed='true']")).toHaveCount(0);
+  expect(await readLayout(page)).toEqual(openingLayout);
 });

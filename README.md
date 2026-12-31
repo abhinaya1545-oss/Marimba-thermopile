@@ -11,7 +11,8 @@ ember on Rail A or B to harvest heat and power the auxiliary doors.
 
 Use pointer clicks or focus the same node/slot with `Tab` and activate it with
 `Enter` or `Space`. Held key state is cleared when the window loses focus.
-Use **Reset level** to restore the opening arrangement.
+Level 1 is untimed and has no failure state. Retry anytime with the button or
+`R`; either resets the score and node positions to the opening arrangement.
 
 ## Interaction tests
 
