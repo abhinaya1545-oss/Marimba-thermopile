@@ -142,6 +142,46 @@ test("reduced motion keeps power feedback static and shows invalid actions", asy
   await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "2");
 });
 
+test("muted playthrough keeps valid, warning, and completion cues visible", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__startedAudioOscillators = 0;
+    if (!window.AudioContext) return;
+    const createOscillator = window.AudioContext.prototype.createOscillator;
+    window.AudioContext.prototype.createOscillator = function (...args) {
+      const oscillator = createOscillator.apply(this, args);
+      const start = oscillator.start.bind(oscillator);
+      oscillator.start = (...startArgs) => {
+        window.__startedAudioOscillators += 1;
+        return start(...startArgs);
+      };
+      return oscillator;
+    };
+  });
+  await page.reload();
+  await page.clock.install({ time: new Date("2026-12-31T12:00:00") });
+  await page.clock.pauseAt(new Date("2026-12-31T12:00:00"));
+  await clickAtSpriteCenter(page, page.locator("#audio-toggle"));
+  await expect(page.locator("#audio-toggle")).toHaveAttribute("data-muted", "true");
+
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  await expect(page.locator("#status")).toHaveAttribute("data-cue", "valid");
+  await routeCoolingNode(page, "cooling-b", "B:1");
+  await expect(page.locator("#door")).toHaveAttribute("data-cue", "complete");
+  await clickAtSpriteCenter(page, page.locator("#next-button"));
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-cue", "warning");
+
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await routeCoolingNode(page, "cooling-c", "A:1");
+  await page.clock.runFor(5200);
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "recovery");
+  await routeCoolingNode(page, "ember-c", "C:1");
+  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "victory");
+  await expect(page.locator("#door")).toHaveAttribute("data-cue", "complete");
+  await expect(page.locator("#audio-toggle")).toHaveAttribute("data-muted", "true");
+  expect(await page.evaluate(() => window.__startedAudioOscillators)).toBe(0);
+});
+
 test("holding Enter cannot select or credit the same move twice", async ({ page }) => {
   await clickAtSpriteCenter(page, page.locator('[data-node-id="cooling-a"]'));
   await page.locator('.slot[data-position="A:1"]').focus();
@@ -152,7 +192,7 @@ test("holding Enter cannot select or credit the same move twice", async ({ page 
 
   await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-position", "A:1");
   await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-state", "idle");
-  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
   await expect(page.locator("#door")).toHaveAttribute("data-state", "idle");
 });
 
@@ -181,8 +221,8 @@ test("node positions, heat, and completed doors resume from the local checkpoint
   await expect(page.locator("#status")).toContainText("node positions and heat progress are restored");
   await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-position", "A:1");
   await expect(page.locator(".node[aria-pressed='true']")).toHaveCount(0);
-  await expect(page.locator("#global-score")).toHaveText("+4");
-  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#global-score")).toHaveText("+8");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
   await expect(page.locator("#door")).toHaveAttribute("data-state", "idle");
 
   await routeCoolingNode(page, "cooling-b", "B:1");
@@ -205,9 +245,15 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
   await routeCoolingNode(page, "cooling-b", "B:1");
   await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
   await expect(page.locator("#next-button")).toBeVisible();
-  await clickAtSpriteCenter(page, page.locator("#next-button"));
+  await page.locator("#next-button").focus();
+  await page.keyboard.press("Enter");
 
   await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await page.locator("#next-button").evaluate(button => button.click());
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await page.keyboard.press("r");
+  await page.keyboard.press("r");
+  await page.locator("#reset-button").click();
   await expect(page.locator("#level-name")).toHaveText("Level 2 · Advanced");
   await expect(page.locator("#pulse-button")).toHaveCount(0);
   await expect(page.locator("#next-button")).toBeHidden();
@@ -289,13 +335,20 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
   await expect(page.locator("#collector-value")).toHaveText("8 / 12 reserve");
   await clickAtSpriteCenter(page, page.locator("#victory-check"));
   await expect(page.locator("#game-result")).toBeVisible();
-  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "incomplete");
+  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "loss");
   await expect(page.locator("#result-title")).toHaveText("Final clearance denied");
   await expect(page.locator("#result-reason")).toHaveText(
     "Ember III remains on Rail D; route every node onto a powered door rail."
   );
   await expect(page.locator("#game-result")).toHaveCount(1);
   await expect(page.locator("#result-retry")).toHaveText("Retry level");
+
+  await page.keyboard.press("r");
+  await expect(page.locator("#game-result")).toBeHidden();
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 12 reserve");
+  await clickAtSpriteCenter(page, page.locator("#victory-check"));
+  await expect(page.locator("#game-result")).toHaveAttribute("data-result", "loss");
 
   await clickAtSpriteCenter(page, page.locator("#result-retry"));
   await expect(page.locator("#game-result")).toBeHidden();

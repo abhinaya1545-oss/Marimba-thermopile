@@ -205,6 +205,11 @@
       background: #1b2a21;
       color: var(--green);
     }
+    .result-panel[data-result="loss"] {
+      border-color: #bd625e;
+      background: #35201f;
+      color: #ffaaa3;
+    }
     .result-title { white-space: nowrap; }
     .result-reason { flex: 1; color: #e8e6d8; }
     .result-panel .button { min-height: 34px; padding: 5px 10px; white-space: nowrap; }
@@ -766,7 +771,7 @@
         movesInWindow = phaseIndex === 2 ? config().constraints.movesPerRecovery : 0;
         if (phaseIndex === 0) {
           showVisualCue("warning");
-          playCue("warning");
+          window.setTimeout(() => playCue("warning"), 250);
         }
         renderPhase();
       }
@@ -1333,9 +1338,10 @@
 
         movingNode.position = { rail, slot };
         selectedId = null;
+        let recoveryWindowSpent = false;
         if (config().constraints.moveOnlyDuringRecovery) {
           movesInWindow -= 1;
-          if (movesInWindow === 0) enterPhase(0);
+          recoveryWindowSpent = movesInWindow === 0;
         }
         completed = isSolved();
         if (completed) {
@@ -1343,6 +1349,7 @@
           else completedStages[2] = true;
         }
         if (completed) stopDampenerCycle();
+        else if (recoveryWindowSpent) enterPhase(0);
         const newlyChargedRails = chargeNewDoors();
         saveCheckpoint();
         const newlyChargedRail = newlyChargedRails[0];
@@ -1357,7 +1364,7 @@
         if (newlyChargedRail) animateDoorCharge(newlyChargedRail);
         if (completed && currentLevel === 2) {
           const reason = finalClearanceReason();
-          if (reason) showResult("incomplete", "Final clearance denied", reason);
+          if (reason) showResult("loss", "Final clearance denied", reason);
           else showResult("victory", "Final victory", "Both amphitheater stages are cleared and all five auxiliary doors are powered.");
         }
       });
@@ -1395,7 +1402,7 @@
 
       victoryCheckButton.addEventListener("click", () => {
         const reason = finalClearanceReason();
-        if (reason) showResult("incomplete", "Final clearance denied", reason);
+        if (reason) showResult("loss", "Final clearance denied", reason);
         else {
           showResult("victory", "Final victory", "Both amphitheater stages are cleared and all five auxiliary doors are powered.");
           showVisualCue("complete");
