@@ -35,7 +35,7 @@
     .game {
       width: min(960px, 100%);
       margin: 0 auto;
-      padding: 20px 24px 28px;
+      padding: 12px 24px 8px;
     }
 
     .eyebrow, .label, .object-meta, .status-line, .rail-heading, .phase-label {
@@ -46,14 +46,14 @@
 
     .eyebrow { color: var(--ember); font-size: .74rem; }
     h1 { margin: 5px 0; font-size: clamp(1.8rem, 5vw, 3rem); letter-spacing: -.04em; }
-    .intro { max-width: 560px; margin: 0; color: #bac4be; line-height: 1.45; }
+    .intro { max-width: 560px; margin: 0; color: #bac4be; line-height: 1.35; }
 
     .topline {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 24px;
-      margin-bottom: 15px;
+      margin-bottom: 10px;
     }
 
     .door {
@@ -71,7 +71,7 @@
       place-items: center;
       width: 44px;
       height: 54px;
-      margin: 0 auto 9px;
+      margin: 0 auto 6px;
       border: 2px solid #72817a;
       border-radius: 5px 5px 2px 2px;
       color: var(--muted);
@@ -92,8 +92,8 @@
       grid-template-columns: 1fr auto auto;
       align-items: center;
       gap: 16px;
-      margin-bottom: 11px;
-      padding: 9px 14px;
+      margin-bottom: 8px;
+      padding: 8px 14px;
       border: 1px solid var(--line);
       border-radius: 9px;
       background: #182120;
@@ -109,7 +109,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 14px 16px;
+      padding: 10px 14px;
       border: 1px solid var(--line);
       border-radius: 10px;
       background: #182120;
@@ -124,11 +124,7 @@
       background: #596361;
       box-shadow: 0 0 0 4px #59636122;
     }
-    [data-phase="dampener"] .phase-light { background: #da7972; box-shadow: 0 0 0 4px #da797222; }
-    [data-phase="off-beat"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e33; }
     .phase-label { display: block; margin-top: 3px; color: var(--muted); font-size: .78rem; }
-    [data-phase="off-beat"] .phase-label { color: var(--green); }
-    [data-phase="dampener"] .phase-label { color: #f1988d; }
 
     .button {
       min-height: 42px;
@@ -148,7 +144,7 @@
 
     .status-line {
       min-height: 22px;
-      margin: 10px 2px 14px;
+      margin: 8px 2px 10px;
       color: #bdc7bf;
       font-size: .72rem;
       letter-spacing: .06em;
@@ -156,7 +152,7 @@
     }
 
     .board {
-      padding: 16px;
+      padding: 14px;
       border: 1px solid #34423e;
       border-radius: 14px;
       background: linear-gradient(145deg, #1b2523, #151d1d);
@@ -166,7 +162,7 @@
       display: flex;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .board-header .label { font-size: .68rem; }
     .legend { display: flex; gap: 14px; color: var(--muted); font-size: .78rem; }
@@ -202,11 +198,11 @@
     .slots { display: grid; gap: 8px; }
     .slot {
       display: flex;
-      min-height: 76px;
+      min-height: 68px;
       width: 100%;
       align-items: center;
       justify-content: center;
-      padding: 8px;
+      padding: 6px;
       border: 1px dashed #3d4a47;
       border-radius: 7px;
       background: #192120;
@@ -223,7 +219,7 @@
     .node {
       display: flex;
       width: 100%;
-      min-height: 58px;
+      min-height: 52px;
       align-items: center;
       justify-content: center;
       gap: 10px;
@@ -266,7 +262,7 @@
     .collector-title { color: #e8e6d8; font-weight: 700; }
     .collector-value { color: var(--cool); font-family: Consolas, monospace; font-size: .82rem; }
     .collector[data-state="completed"] .collector-value { color: var(--green); }
-    .bindings { margin: 13px 2px 0; color: var(--muted); font-size: .8rem; line-height: 1.55; }
+    .bindings { margin: 9px 2px 0; color: var(--muted); font-size: .76rem; line-height: 1.35; }
     .bindings kbd {
       padding: 2px 5px;
       border: 1px solid #53625d;
@@ -276,7 +272,7 @@
       font: .74rem Consolas, monospace;
     }
 
-    .footer-note { margin: 17px 2px 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+    .footer-note { margin: 10px 2px 0; color: var(--muted); font-size: .78rem; line-height: 1.35; }
     .visually-hidden {
       position: absolute;
       width: 1px;
@@ -290,26 +286,44 @@
     }
 
     @media (max-width: 620px) {
-      .game { padding: 16px 15px 24px; }
-      .topline { flex-direction: column; }
-      .door { display: grid; grid-template-columns: 48px 1fr; flex: auto; width: 100%; align-items: center; text-align: left; }
-      .door-art { grid-row: span 2; margin: 0; }
-      .controls { flex-direction: column; }
-      .controls .button { padding: 8px 10px; }
-      .level-hud { gap: 8px; padding: 9px; }
+      .game { padding: 8px 10px; }
+      .topline { flex-direction: column; gap: 8px; margin-bottom: 8px; }
+      .topline h1 { margin: 3px 0; font-size: 1.65rem; }
+      .intro { font-size: .82rem; line-height: 1.25; }
+      .door { display: grid; grid-template-columns: 38px 1fr; flex: auto; width: 100%; align-items: center; padding: 7px 9px; text-align: left; }
+      .door-art { grid-row: span 2; width: 31px; height: 38px; margin: 0; font-size: 1rem; }
+      .door .label { font-size: .6rem; }
+      .door-value { margin-top: 2px; font-size: .75rem; }
+      .level-hud { gap: 8px; padding: 7px 8px; }
       .hud-metric { min-width: 62px; }
       .hud-subtitle { font-size: .74rem; }
       .level-hud .label { font-size: .58rem; }
-      .board { padding: 15px 10px; }
-      .rails { gap: 7px; }
-      .rail { padding: 8px 6px; }
-      .rail-heading { flex-direction: column; min-height: 30px; }
-      .slot { min-height: 68px; padding: 5px 2px; }
-      .node { min-height: 58px; flex-direction: column; gap: 3px; }
+      .control-row { gap: 8px; padding: 7px 9px; }
+      .rhythm { gap: 9px; }
+      .phase-label { font-size: .7rem; }
+      .control-row .button { min-height: 34px; padding: 5px 9px; }
+      .status-line { min-height: 0; margin: 5px 1px 8px; font-size: .67rem; line-height: 1.25; }
+      .board { padding: 9px 7px; }
+      .board-header { margin-bottom: 7px; }
+      .board-header .label { font-size: .58rem; }
+      .legend { gap: 6px; font-size: .65rem; }
+      .rails { gap: 5px; }
+      .rail { padding: 6px 4px; }
+      .rail-heading { flex-direction: column; min-height: 0; margin-bottom: 4px; font-size: .59rem; }
+      .rail-reserve { font-size: .54rem; }
+      .slots { gap: 4px; }
+      .slot { min-height: 49px; padding: 2px; }
+      .node { min-height: 43px; flex-direction: column; gap: 2px; padding: 2px; }
+      .node-shape { width: 21px; height: 21px; font-size: .7rem; }
       .node-copy { text-align: center; }
-      .node-name { font-size: .64rem; }
-      .node-reserve { font-size: .58rem; }
-      .legend { gap: 8px; font-size: .7rem; }
+      .node-name { font-size: .58rem; }
+      .node-reserve { font-size: .52rem; }
+      .collector { margin-top: 7px; padding: 8px 9px; }
+      .collector-title { font-size: .8rem; }
+      .collector-value { font-size: .72rem; }
+      .bindings { margin: 7px 1px 0; font-size: .67rem; line-height: 1.25; }
+      .bindings kbd { font-size: .63rem; }
+      .footer-note { margin: 7px 1px 0; font-size: .68rem; line-height: 1.25; }
     }
   </style>
 </head>
@@ -319,7 +333,7 @@
       <div>
         <div class="eyebrow">G1421 · Level 1</div>
         <h1>The Quiet Between Strikes</h1>
-        <p class="intro">Pair cooling and ember nodes to harvest heat gradients and release the auxiliary doors.</p>
+        <p class="intro">Pair cooling embers with warm nodes to harvest heat and power the doors.</p>
       </div>
       <section class="door" id="door" data-shape="door" data-state="idle" data-reserve="0" data-position="right">
         <div class="door-art" aria-hidden="true">⌑</div>
@@ -347,7 +361,7 @@
       <div class="rhythm">
         <span class="phase-light" aria-hidden="true"></span>
         <div>
-          <span class="label">Acoustic dampener</span>
+          <span class="label">Acoustic dampeners</span>
           <span class="phase-label" id="phase-label">Inactive · Level 1</span>
         </div>
       </div>
@@ -355,7 +369,7 @@
         <button class="button" id="reset-button" type="button">Reset level</button>
       </div>
     </section>
-    <p class="status-line" id="status" role="status" aria-live="polite">Level 1 ready. Pair each cooling node with an ember node; acoustic dampeners are inactive.</p>
+    <p class="status-line" id="status" role="status" aria-live="polite">Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.</p>
 
     <section class="board" id="board" aria-label="Thermopile network" data-position="center" data-shape="network" data-state="idle" data-reserve="8">
       <div class="board-header">
@@ -370,8 +384,8 @@
         <span class="collector-title">Thermal collector</span>
         <span class="collector-value" id="collector-value">0 / 8 reserve</span>
       </section>
-      <p class="bindings"><strong>Bindings:</strong> Pointer — click a node, then an empty slot. Keyboard — <kbd>Tab</kbd> to that same node or slot and press <kbd>Enter</kbd> or <kbd>Space</kbd>. Use either key to reset the level.</p>
-      <p class="footer-note">Select a cooling node and place it beside an ember on Rail A or B. Each balanced pair adds heat to the collector; no timing window is needed in this introduction.</p>
+      <p class="bindings"><strong>Controls:</strong> Click a node, then a slot · Keyboard: <kbd>Tab</kbd> + <kbd>Enter</kbd>/<kbd>Space</kbd></p>
+      <p class="footer-note">Pair each cooling node with an ember on Rail A or B to power both doors.</p>
     </section>
   </main>
 
@@ -410,7 +424,7 @@
         selectedId = null;
         completed = false;
         frozenScore = null;
-        statusElement.textContent = "Level 1 ready. Pair each cooling node with an ember node; acoustic dampeners are inactive.";
+        statusElement.textContent = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.";
         render();
       }
 
