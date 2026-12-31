@@ -183,6 +183,27 @@
       letter-spacing: .06em;
       text-transform: none;
     }
+    .result-panel {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 10px;
+      padding: 10px 12px;
+      border: 1px solid #9a7761;
+      border-radius: 8px;
+      background: #2a211d;
+      color: #f0dfc9;
+      font-size: .82rem;
+    }
+    .result-panel[hidden] { display: none; }
+    .result-panel[data-result="victory"] {
+      border-color: #708f61;
+      background: #1b2a21;
+      color: var(--green);
+    }
+    .result-title { white-space: nowrap; }
+    .result-reason { flex: 1; color: #e8e6d8; }
+    .result-panel .button { min-height: 34px; padding: 5px 10px; white-space: nowrap; }
 
     .board {
       padding: 14px;
@@ -339,6 +360,9 @@
       .phase-meter { width: min(150px, 36vw); margin-top: 4px; }
       .retry-guidance { font-size: .61rem; }
       .status-line { min-height: 0; margin: 5px 1px 8px; font-size: .67rem; line-height: 1.25; }
+      .result-panel { flex-wrap: wrap; gap: 7px; padding: 8px; font-size: .7rem; }
+      .result-title { white-space: normal; }
+      .result-panel .button { margin-left: auto; }
       .board { padding: 9px 7px; }
       .board-header { margin-bottom: 7px; }
       .board-header .label { font-size: .58rem; }
@@ -407,6 +431,7 @@
         </div>
       </div>
       <div class="controls">
+        <button class="button" id="victory-check" type="button" hidden>Check final clearance</button>
         <button class="button primary" id="next-button" type="button" hidden>Next level</button>
         <div class="retry-guidance">
           <span id="level-rule">Untimed · no failure condition</span>
@@ -416,6 +441,11 @@
       </div>
     </section>
     <p class="status-line" id="status" role="status" aria-live="polite">Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.</p>
+    <section class="result-panel" id="game-result" data-result="none" aria-live="assertive" hidden>
+      <strong class="result-title" id="result-title"></strong>
+      <span class="result-reason" id="result-reason"></span>
+      <button class="button" id="result-retry" type="button">Retry level</button>
+    </section>
 
     <section class="board" id="board" aria-label="Thermopile network" data-position="center" data-shape="network" data-state="idle" data-reserve="8">
       <div class="board-header">
@@ -497,6 +527,11 @@
       const phaseMeter = document.querySelector("#phase-meter");
       const phaseMeterFill = document.querySelector("#phase-meter-fill");
       const nextButton = document.querySelector("#next-button");
+      const victoryCheckButton = document.querySelector("#victory-check");
+      const resultPanel = document.querySelector("#game-result");
+      const resultTitle = document.querySelector("#result-title");
+      const resultReason = document.querySelector("#result-reason");
+      const resultRetryButton = document.querySelector("#result-retry");
       const saveStatus = document.querySelector("#save-status");
       const heldKeys = new Set();
       const checkpointKey = "marimba-thermopile.level1.v1";
@@ -508,6 +543,7 @@
       let movesInWindow = 0;
       let phaseStartedAt = 0;
       let phaseTimer = null;
+      let completedStages = { 1: false, 2: false };
 
       function config() {
         return levelConfigs[currentLevel];
@@ -592,9 +628,10 @@
 
       function saveCheckpoint() {
         const checkpoint = {
-          version: 4,
+          version: 5,
           level: currentLevel,
           constraints: { ...config().constraints },
+          completedStages: { ...completedStages },
           nodes: nodes.map(node => ({
             id: node.id,
             rail: node.position.rail,
@@ -629,7 +666,7 @@
           statusElement.textContent = "Could not read the saved layout. Starting a fresh Level 1.";
           return "invalid";
         }
-        if (!checkpoint || ![1, 2, 3, 4].includes(checkpoint.version)
+        if (!checkpoint || ![1, 2, 3, 4, 5].includes(checkpoint.version)
           || (checkpoint.version >= 2
             && (!Number.isInteger(checkpoint.level) || !Object.prototype.hasOwnProperty.call(levelConfigs, checkpoint.level)))
           || !Array.isArray(checkpoint.nodes)) {
@@ -644,10 +681,21 @@
           ? checkpoint.constraints
             && checkpoint.constraints.moveOnlyOnOffBeat === (savedLevel === 2)
             && checkpoint.constraints.movesPerOffBeat === 1
-          : checkpoint.version === 4
+          : checkpoint.version >= 4
             ? checkpoint.constraints
-              && checkpoint.constraints.moveOnlyDuringRecovery === savedConfig.constraints.moveOnlyDuringRecovery
-              && checkpoint.constraints.movesPerRecovery === savedConfig.constraints.movesPerRecovery
+              && (checkpoint.version === 4
+                ? checkpoint.constraints.moveOnlyDuringRecovery === savedConfig.constraints.moveOnlyDuringRecovery
+                  && checkpoint.constraints.movesPerRecovery === savedConfig.constraints.movesPerRecovery
+                : checkpoint.constraints.moveOnlyDuringRecovery === savedConfig.constraints.moveOnlyDuringRecovery
+                  && checkpoint.constraints.movesPerRecovery === savedConfig.constraints.movesPerRecovery
+                  && (savedLevel === 1 || checkpoint.constraints.warningDurationMs === savedConfig.constraints.warningDurationMs
+                    && checkpoint.constraints.activeDurationMs === savedConfig.constraints.activeDurationMs
+                    && checkpoint.constraints.recoveryDurationMs === savedConfig.constraints.recoveryDurationMs))
+              && (checkpoint.version === 4 && savedLevel === 2
+                ? checkpoint.constraints.warningDurationMs === savedConfig.constraints.warningDurationMs
+                  && checkpoint.constraints.activeDurationMs === savedConfig.constraints.activeDurationMs
+                  && checkpoint.constraints.recoveryDurationMs === savedConfig.constraints.recoveryDurationMs
+                : true)
               && (savedLevel === 1
                 || checkpoint.constraints.warningDurationMs === savedConfig.constraints.warningDurationMs
                   && checkpoint.constraints.activeDurationMs === savedConfig.constraints.activeDurationMs
