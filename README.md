@@ -14,3 +14,9 @@ Use pointer clicks or focus the same node/slot with `Tab` and activate it with
 `Enter` or `Space`. Those keys also operate the pulse and reset controls. Held
 key state is cleared when the window loses focus. Use **Reset layout** to
 restore the opening arrangement.
+
+## Interaction tests
+
+Run `npm install`, then `npm test`. The Playwright tests click at the center of
+rendered object bounds and assert the collector, door, and node state attributes
+for successful routes, near misses, and held-key repeat input.
