@@ -88,6 +88,13 @@ test("valid contacts charge both rails and complete the doors", async ({ page })
   await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "C:0");
   await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
 
+  await routeCoolingNode(page, "cooling-a", "B:1");
+  await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "2");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "2");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
+
   await routeCoolingNode(page, "cooling-b", "B:1");
   await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "B:1");
   await expect(page.locator("#global-score")).toHaveText("+8");
@@ -140,6 +147,34 @@ test("reduced motion keeps power feedback static and shows invalid actions", asy
   await expect(page.locator("#collector")).toHaveAttribute("data-feedback", "success");
   await expect(page.locator("#energy-effects")).toBeEmpty();
   await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "2");
+});
+
+test("Web Audio cues unlock after input and distinguish action, warning, and completion", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__audioFrequencies = [];
+    if (!window.AudioContext) return;
+    const createOscillator = window.AudioContext.prototype.createOscillator;
+    window.AudioContext.prototype.createOscillator = function (...args) {
+      const oscillator = createOscillator.apply(this, args);
+      const frequency = oscillator.frequency;
+      const setValueAtTime = frequency.setValueAtTime.bind(frequency);
+      frequency.setValueAtTime = (value, time) => {
+        window.__audioFrequencies.push(value);
+        return setValueAtTime(value, time);
+      };
+      return oscillator;
+    };
+  });
+  await page.reload();
+  expect(await page.evaluate(() => window.__audioFrequencies)).toEqual([]);
+
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  expect(await page.evaluate(() => window.__audioFrequencies)).toEqual([660, 880]);
+  await routeCoolingNode(page, "cooling-b", "B:1");
+  expect(await page.evaluate(() => window.__audioFrequencies)).toEqual([660, 880, 523, 659, 784]);
+  await clickAtSpriteCenter(page, page.locator("#next-button"));
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__audioFrequencies)).toEqual([660, 880, 523, 659, 784, 220, 185]);
 });
 
 test("muted playthrough keeps valid, warning, and completion cues visible", async ({ page }) => {

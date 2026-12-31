@@ -661,7 +661,6 @@
         audioToggleButton.setAttribute("aria-pressed", String(muted));
         audioToggleButton.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound");
         audioToggleButton.textContent = muted ? "Sound off" : "Sound on";
-        if (!muted) unlockAudio();
       }
 
       function playCue(name) {
@@ -1289,8 +1288,12 @@
         if (focusNodeId) railsElement.querySelector(`[data-node-id="${focusNodeId}"]`)?.focus();
       }
 
-      document.addEventListener("pointerdown", unlockAudio, true);
-      document.addEventListener("keydown", unlockAudio, true);
+      document.addEventListener("pointerdown", event => {
+        if (event.isTrusted) unlockAudio();
+      }, true);
+      document.addEventListener("keydown", event => {
+        if (event.isTrusted) unlockAudio();
+      }, true);
 
       railsElement.addEventListener("click", event => {
         const nodeElement = event.target.closest("[data-node-id]");
@@ -1410,7 +1413,11 @@
         }
       });
 
-      audioToggleButton.addEventListener("click", () => setAudioMuted(!audioMuted));
+      audioToggleButton.addEventListener("click", event => {
+        const unmuting = audioMuted;
+        setAudioMuted(!audioMuted);
+        if (unmuting && event.isTrusted) unlockAudio();
+      });
 
       resetButton.addEventListener("click", () => {
         reset(retryMessage("Retry"), true);
