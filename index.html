@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111719">
+  <title>Marimba Thermopile — Auxiliary Doors</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", sans-serif;
+      background: #111719;
+      color: #e8e6d8;
+      font-synthesis: none;
+      --muted: #98a4a0;
+      --line: #354342;
+      --ember: #ffad55;
+      --cool: #70d8d0;
+      --green: #b8e59e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 50% 0, #263431 0, transparent 55%),
+        #111719;
+    }
+
+    button { font: inherit; }
+
+    .game {
+      width: min(960px, 100%);
+      margin: 0 auto;
+      padding: 34px 24px 48px;
+    }
+
+    .eyebrow, .label, .object-meta, .status-line, .rail-heading, .phase-label {
+      font-family: Consolas, "Courier New", monospace;
+      letter-spacing: .11em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow { color: var(--ember); font-size: .74rem; }
+    h1 { margin: 8px 0; font-size: clamp(1.8rem, 5vw, 3rem); letter-spacing: -.04em; }
+    .intro { max-width: 620px; margin: 0; color: #bac4be; line-height: 1.55; }
+
+    .topline {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 28px;
+    }
+
+    .door {
+      flex: 0 0 176px;
+      padding: 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #182120;
+      text-align: center;
+      transition: border-color .2s, box-shadow .2s, background .2s;
+    }
+
+    .door-art {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 54px;
+      margin: 0 auto 9px;
+      border: 2px solid #72817a;
+      border-radius: 5px 5px 2px 2px;
+      color: var(--muted);
+      font-size: 1.2rem;
+    }
+
+    .door[data-state="completed"] {
+      border-color: var(--green);
+      background: #1b2a21;
+      box-shadow: 0 0 24px #a9e28833;
+    }
+    .door[data-state="completed"] .door-art { border-color: var(--green); color: var(--green); }
+    .label { color: var(--muted); font-size: .67rem; }
+    .door-value { margin-top: 5px; color: #e8e6d8; font-family: Consolas, monospace; }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #182120;
+    }
+
+    .rhythm { display: flex; align-items: center; gap: 13px; }
+    .phase-light {
+      width: 13px;
+      height: 13px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #596361;
+      box-shadow: 0 0 0 4px #59636122;
+    }
+    [data-phase="dampener"] .phase-light { background: #da7972; box-shadow: 0 0 0 4px #da797222; }
+    [data-phase="off-beat"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e33; }
+    .phase-label { display: block; margin-top: 3px; font-size: .78rem; }
+    [data-phase="off-beat"] .phase-label { color: var(--green); }
+    [data-phase="dampener"] .phase-label { color: #f1988d; }
+
+    .button {
+      min-height: 42px;
+      padding: 9px 15px;
+      border: 1px solid #61706a;
+      border-radius: 7px;
+      background: #24302d;
+      color: #f0efe4;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, transform .15s;
+    }
+    .button:hover { border-color: #b4c3b7; background: #2c3935; }
+    .button:active { transform: translateY(1px); }
+    .button:focus-visible, .slot:focus-visible, .node:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+    .button.primary { border-color: #8b9d78; color: var(--green); }
+    .controls { display: flex; gap: 8px; }
+
+    .status-line {
+      min-height: 22px;
+      margin: 13px 2px 22px;
+      color: #bdc7bf;
+      font-size: .72rem;
+      letter-spacing: .06em;
+      text-transform: none;
+    }
+
+    .board {
+      padding: 21px;
+      border: 1px solid #34423e;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #1b2523, #151d1d);
+    }
+
+    .board-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 17px;
+    }
+    .board-header .label { font-size: .68rem; }
+    .legend { display: flex; gap: 14px; color: var(--muted); font-size: .78rem; }
+    .legend-item { display: flex; align-items: center; gap: 7px; }
+    .legend-shape { width: 11px; height: 11px; display: inline-block; }
+    .legend-shape.ember { border-radius: 50%; background: var(--ember); }
+    .legend-shape.cool { transform: rotate(45deg); background: var(--cool); }
+
+    .rails {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 13px;
+    }
+
+    .rail {
+      min-width: 0;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #121a1a;
+      transition: border-color .2s, background .2s;
+    }
+    .rail[data-state="completed"] { border-color: #708f61; background: #1a241d; }
+    .rail-heading {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 11px;
+      color: #d4d8cc;
+      font-size: .68rem;
+    }
+    .rail-reserve { color: var(--muted); font-size: .62rem; white-space: nowrap; }
+    .slots { display: grid; gap: 8px; }
+    .slot {
+      display: flex;
+      min-height: 76px;
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      border: 1px dashed #3d4a47;
+      border-radius: 7px;
+      background: #192120;
+      color: #64716c;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+      font: inherit;
+    }
+    .slot:hover { border-color: #aab8aa; background: #202c29; }
+    .slot[data-state="completed"] { border-style: solid; border-color: #708f61; }
+    .slot:disabled { cursor: default; }
+    .slot:disabled:hover { border-color: #3d4a47; background: #192120; }
+
+    .node {
+      display: flex;
+      width: 100%;
+      min-height: 58px;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      color: #191d1b;
+      cursor: pointer;
+      transition: transform .15s, box-shadow .15s, border-color .15s;
+    }
+    .node:hover { transform: translateY(-2px); }
+    .node[data-charge="ember"] { background: #ffb966; }
+    .node[data-charge="cooling"] { background: #83dfd5; }
+    .node[data-state="selected"] { border-color: white; box-shadow: 0 0 0 3px #f7f5df55, 0 0 18px #ffffff44; }
+    .node[data-state="completed"] { background: var(--green); box-shadow: 0 0 15px #b8e59e55; }
+    .node-shape { display: grid; place-items: center; width: 28px; height: 28px; font-weight: 800; }
+    .node-shape.ember { border: 2px solid #80420d; border-radius: 50%; }
+    .node-shape.cooling { border: 2px solid #126761; transform: rotate(45deg); }
+    .node-shape.cooling span { transform: rotate(-45deg); }
+    .node-copy { display: grid; gap: 2px; text-align: left; }
+    .node-name { font-size: .78rem; font-weight: 700; }
+    .node-reserve { font-family: Consolas, monospace; font-size: .65rem; opacity: .8; }
+
+    .footer-note { margin: 17px 2px 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 620px) {
+      .game { padding: 24px 15px 35px; }
+      .topline { flex-direction: column; }
+      .door { display: grid; grid-template-columns: 48px 1fr; flex: auto; width: 100%; align-items: center; text-align: left; }
+      .door-art { grid-row: span 2; margin: 0; }
+      .controls { flex-direction: column; }
+      .controls .button { padding: 8px 10px; }
+      .board { padding: 15px 10px; }
+      .rails { gap: 7px; }
+      .rail { padding: 8px 6px; }
+      .rail-heading { flex-direction: column; min-height: 30px; }
+      .slot { min-height: 68px; padding: 5px 2px; }
+      .node { min-height: 58px; flex-direction: column; gap: 3px; }
+      .node-copy { text-align: center; }
+      .node-name { font-size: .64rem; }
+      .node-reserve { font-size: .58rem; }
+      .legend { gap: 8px; font-size: .7rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <header class="topline">
+      <div>
+        <div class="eyebrow">G1421 · Interactive objects</div>
+        <h1>The Quiet Between Strikes</h1>
+        <p class="intro">Route cooling ember through the thermopile rails to release the auxiliary doors. Never place two nodes of the same charge on one rail.</p>
+      </div>
+      <section class="door" id="door" data-shape="door" data-state="idle" data-reserve="0" data-position="right">
+        <div class="door-art" aria-hidden="true">⌑</div>
+        <div class="label">Auxiliary doors</div>
+        <div class="door-value" id="door-value">0 / 8 reserve</div>
+      </section>
+    </header>
+
+    <section class="control-row" id="rhythm" data-shape="pulse" data-state="on-beat" data-reserve="0" data-position="top">
+      <div class="rhythm">
+        <span class="phase-light" aria-hidden="true"></span>
+        <div>
+          <span class="label">Acoustic dampener</span>
+          <span class="phase-label" id="phase-label" aria-live="polite">On-beat</span>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="button primary" id="pulse-button" type="button">Advance pulse</button>
+        <button class="button" id="reset-button" type="button">Reset layout</button>
+      </div>
+    </section>
+    <p class="status-line" id="status" role="status" aria-live="polite">Opening arrangement loaded. Select a node, then wait for the off-beat to move it.</p>
+
+    <section class="board" id="board" aria-label="Thermopile network" data-position="center" data-shape="network" data-state="idle" data-reserve="8">
+      <div class="board-header">
+        <span class="label">Thermopile network · 3 rails</span>
+        <div class="legend" aria-label="Node charge legend">
+          <span class="legend-item"><span class="legend-shape ember"></span> Ember</span>
+          <span class="legend-item"><span class="legend-shape cool"></span> Cooling</span>
+        </div>
+      </div>
+      <div class="rails" id="rails"></div>
+      <p class="footer-note">Select a node, advance the pulse to <strong>OFF-BEAT</strong>, then place it in an empty slot. A movement spends the off-beat window. Pair each rail's ember and cooling nodes to charge the doors.</p>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const openingNodes = [
+        { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
+        { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
+        { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "B", slot: 1 } },
+        { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } }
+      ];
+      const railIds = ["A", "B", "C"];
+      const targetPositions = {
+        "ember-a": { rail: "A", slot: 0 },
+        "cooling-a": { rail: "A", slot: 1 },
+        "ember-b": { rail: "B", slot: 0 },
+        "cooling-b": { rail: "B", slot: 1 }
+      };
+      const phases = ["on-beat", "dampener", "off-beat"];
+      const board = document.querySelector("#board");
+      const railsElement = document.querySelector("#rails");
+      const rhythmElement = document.querySelector("#rhythm");
+      const phaseLabel = document.querySelector("#phase-label");
+      const statusElement = document.querySelector("#status");
+      const doorElement = document.querySelector("#door");
+      const doorValue = document.querySelector("#door-value");
+      let nodes;
+      let selectedId;
+      let phaseIndex;
+      let completed;
+
+      function reset() {
+        nodes = openingNodes.map(node => ({
+          ...node,
+          position: { ...node.position },
+          state: "idle"
+        }));
+        selectedId = null;
+        phaseIndex = 0;
+        completed = false;
+        statusElement.textContent = "Opening arrangement loaded. Select a node, then wait for the off-beat to move it.";
+        render();
+      }
+
+      function positionMatches(left, right) {
+        return left.rail === right.rail && left.slot === right.slot;
+      }
+
+      function isSolved() {
+        return nodes.every(node => positionMatches(node.position, targetPositions[node.id]));
+      }
+
+      function nodeAt(rail, slot) {
+        return nodes.find(node => node.position.rail === rail && node.position.slot === slot);
+      }
+
+      function render() {
+        const phase = phases[phaseIndex];
+        rhythmElement.dataset.state = phase;
+        phaseLabel.textContent = phase === "off-beat" ? "Off-beat · safe window" : phase.replace("-", " ");
+        doorElement.dataset.state = completed ? "completed" : "idle";
+        doorElement.dataset.reserve = String(completed ? 8 : 0);
+        doorValue.textContent = `${completed ? 8 : 0} / 8 reserve`;
+        board.dataset.state = completed ? "completed" : selectedId ? "selected" : "idle";
+        railsElement.replaceChildren();
+
+        for (const railId of railIds) {
+          const railNodes = nodes.filter(node => node.position.rail === railId);
+          const railComplete = completed && railNodes.length === 2;
+          const rail = document.createElement("section");
+          rail.className = "rail";
+          rail.dataset.position = railId;
+          rail.dataset.shape = "rail";
+          rail.dataset.state = railComplete ? "completed" : "idle";
+          rail.dataset.reserve = String(railNodes.reduce((sum, node) => sum + node.reserveValue, 0));
+          rail.setAttribute("aria-label", `Rail ${railId}`);
+          rail.innerHTML = `<div class="rail-heading"><span>Rail ${railId}</span><span class="rail-reserve">${rail.dataset.reserve} reserve</span></div>`;
+
+          const slots = document.createElement("div");
+          slots.className = "slots";
+          for (let slotIndex = 0; slotIndex < 2; slotIndex += 1) {
+            const node = nodeAt(railId, slotIndex);
+            const target = document.createElement(node ? "div" : "button");
+            target.className = "slot";
+            if (!node) target.type = "button";
+            target.dataset.position = `${railId}:${slotIndex}`;
+            target.dataset.shape = "slot";
+            target.dataset.reserve = String(node ? node.reserveValue : 0);
+            target.dataset.state = completed && node ? "completed" : selectedId && !node ? "selected" : node ? "occupied" : "idle";
+            target.setAttribute("aria-label", node ? `Rail ${railId}, slot ${slotIndex + 1}, occupied by ${node.name}` : `Rail ${railId}, empty slot ${slotIndex + 1}`);
+            if (!node) target.disabled = completed;
+
+            if (node) {
+              const nodeButton = document.createElement("button");
+              nodeButton.className = "node";
+              nodeButton.type = "button";
+              nodeButton.dataset.nodeId = node.id;
+              nodeButton.dataset.charge = node.charge;
+              nodeButton.dataset.position = `${railId}:${slotIndex}`;
+              nodeButton.dataset.shape = node.shape;
+              nodeButton.dataset.state = completed ? "completed" : node.id === selectedId ? "selected" : "idle";
+              nodeButton.dataset.reserve = String(node.reserveValue);
+              nodeButton.disabled = completed;
+              nodeButton.setAttribute("aria-pressed", String(node.id === selectedId));
+              nodeButton.setAttribute("aria-label", `${node.name}, ${node.charge}, reserve ${node.reserveValue}${node.id === selectedId ? ", selected" : ""}`);
+              nodeButton.innerHTML = `<span class="node-shape ${node.charge}"><span>${node.charge === "ember" ? "+" : "−"}</span></span><span class="node-copy"><span class="node-name">${node.name}</span><span class="node-reserve">${node.reserveValue} reserve</span></span>`;
+              target.append(nodeButton);
+            } else {
+              target.textContent = selectedId ? "Place node" : "Empty";
+            }
+            slots.append(target);
+          }
+          rail.append(slots);
+          railsElement.append(rail);
+        }
+      }
+
+      railsElement.addEventListener("click", event => {
+        const nodeElement = event.target.closest("[data-node-id]");
+        if (nodeElement) {
+          if (completed) return;
+          const node = nodes.find(item => item.id === nodeElement.dataset.nodeId);
+          selectedId = selectedId === node.id ? null : node.id;
+          statusElement.textContent = selectedId ? `${node.name} selected. Move only on the off-beat.` : "Selection cleared.";
+          render();
+          return;
+        }
+
+        const slotElement = event.target.closest(".slot");
+        if (!slotElement || !selectedId || completed) return;
+        const [rail, slotText] = slotElement.dataset.position.split(":");
+        const slot = Number(slotText);
+        if (phaseIndex !== phases.indexOf("off-beat")) {
+          statusElement.textContent = "The acoustic dampener is active. Wait for the off-beat before moving a node.";
+          return;
+        }
+        if (nodeAt(rail, slot)) {
+          statusElement.textContent = "That slot is occupied. Choose an empty slot.";
+          return;
+        }
+        const movingNode = nodes.find(node => node.id === selectedId);
+        if (nodes.some(node => node.position.rail === rail && node.charge === movingNode.charge)) {
+          statusElement.textContent = `Rail ${rail} already carries an identically charged node.`;
+          return;
+        }
+
+        movingNode.position = { rail, slot };
+        selectedId = null;
+        phaseIndex = 0;
+        completed = isSolved();
+        statusElement.textContent = completed
+          ? "Thermopile balanced. Both auxiliary doors are powered."
+          : "Node moved. The off-beat is spent; listen for the next safe window.";
+        render();
+      });
+
+      railsElement.addEventListener("keydown", event => {
+        const nodeElement = event.target.closest("[data-node-id]");
+        if (nodeElement && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          nodeElement.click();
+        }
+      });
+
+      document.querySelector("#pulse-button").addEventListener("click", () => {
+        if (completed) return;
+        phaseIndex = (phaseIndex + 1) % phases.length;
+        statusElement.textContent = phases[phaseIndex] === "off-beat"
+          ? "Off-beat window open. Make one adjustment now."
+          : phases[phaseIndex] === "dampener"
+            ? "Acoustic dampener ringing. Wait for the off-beat."
+            : "On-beat. The next pulse enters the dampener.";
+        render();
+      });
+
+      document.querySelector("#reset-button").addEventListener("click", reset);
+      reset();
+    })();
+  </script>
+</body>
+</html>
