@@ -52,6 +52,10 @@ test("Level 1 HUD and board fit on one desktop and mobile screen", async ({ page
   await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "1");
   await expect(page.locator("#level-name")).toHaveText("Level 1 · Intro");
   expect(await readLayout(page)).toEqual(openingLayout);
+  const checkpoint = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("marimba-thermopile.level1.v1"))
+  );
+  expect(checkpoint.constraints).toEqual({ moveOnlyOnOffBeat: false, movesPerOffBeat: 1 });
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -181,6 +185,10 @@ test("Level 2 unlocks after the unchanged Level 1 win and routes on safe pulse w
   await expect(page.locator(".node")).toHaveCount(6);
   await expect(page.locator(".rail")).toHaveCount(4);
   await expect(page.locator("#collector-value")).toHaveText("4 / 12 reserve");
+  const levelTwoCheckpoint = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("marimba-thermopile.level1.v1"))
+  );
+  expect(levelTwoCheckpoint.constraints).toEqual({ moveOnlyOnOffBeat: true, movesPerOffBeat: 1 });
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -196,7 +204,19 @@ test("Level 2 unlocks after the unchanged Level 1 win and routes on safe pulse w
   ]);
   expect(await railsHaveNoLikeCharges(page)).toBe(true);
 
+  await clickAtSpriteCenter(page, page.locator('[data-node-id="ember-c"]'));
+  await clickAtSpriteCenter(page, page.locator("#pulse-button"));
+  await clickAtSpriteCenter(page, page.locator("#pulse-button"));
+  await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
+  await expect(page.locator("#status")).toContainText("already carries an identically charged node");
+  await expect(page.locator('[data-node-id="ember-c"]')).toHaveAttribute("data-position", "D:0");
+
+  await clickAtSpriteCenter(page, page.locator("#pulse-button"));
   await clickAtSpriteCenter(page, page.locator('[data-node-id="cooling-c"]'));
+  await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
+  await expect(page.locator("#status")).toContainText("Wait for the off-beat");
+  await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "D:1");
+
   await page.locator("#pulse-button").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "dampener");

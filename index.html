@@ -429,7 +429,10 @@
           instructions: "Pair each cooling node with an ember on Rail A or B to power both doors.",
           railIds: ["A", "B", "C"],
           goalRails: ["A", "B"],
-          dampeners: false,
+          constraints: {
+            moveOnlyOnOffBeat: false,
+            movesPerOffBeat: 1
+          },
           nodes: [
             { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
             { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
@@ -443,7 +446,10 @@
           instructions: "Pair cooling and ember nodes on Rails A, B, and C. Move only during the off-beat; each move spends that window.",
           railIds: ["A", "B", "C", "D"],
           goalRails: ["A", "B", "C"],
-          dampeners: true,
+          constraints: {
+            moveOnlyOnOffBeat: true,
+            movesPerOffBeat: 1
+          },
           nodes: [
             { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
             { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
@@ -495,8 +501,9 @@
 
       function saveCheckpoint() {
         const checkpoint = {
-          version: 2,
+          version: 3,
           level: currentLevel,
+          constraints: { ...config().constraints },
           nodes: nodes.map(node => ({
             id: node.id,
             rail: node.position.rail,
@@ -531,8 +538,8 @@
           statusElement.textContent = "Could not read the saved layout. Starting a fresh Level 1.";
           return "invalid";
         }
-        if (!checkpoint || ![1, 2].includes(checkpoint.version)
-          || (checkpoint.version === 2
+        if (!checkpoint || ![1, 2, 3].includes(checkpoint.version)
+          || (checkpoint.version >= 2
             && (!Number.isInteger(checkpoint.level) || !Object.prototype.hasOwnProperty.call(levelConfigs, checkpoint.level)))
           || !Array.isArray(checkpoint.nodes)) {
           saveStatus.textContent = "Saved checkpoint is invalid";
@@ -542,6 +549,14 @@
 
         const savedLevel = checkpoint.version === 1 ? 1 : checkpoint.level;
         const savedConfig = levelConfigs[savedLevel];
+        if (checkpoint.version === 3
+          && (!checkpoint.constraints
+            || checkpoint.constraints.moveOnlyOnOffBeat !== savedConfig.constraints.moveOnlyOnOffBeat
+            || checkpoint.constraints.movesPerOffBeat !== savedConfig.constraints.movesPerOffBeat)) {
+          saveStatus.textContent = "Saved checkpoint is invalid";
+          statusElement.textContent = "Saved Level 2 constraints do not match this game. Starting a fresh Level 1.";
+          return "invalid";
+        }
         if (checkpoint.nodes.length !== savedConfig.nodes.length) {
           saveStatus.textContent = "Saved checkpoint is invalid";
           statusElement.textContent = "Saved layout does not match this level. Starting a fresh Level 1.";
@@ -642,7 +657,7 @@
 
       function render(focusNodeId) {
         const reserve = reserveCollected();
-        const phase = config().dampeners ? phases[phaseIndex] : "inactive";
+        const phase = config().constraints.moveOnlyOnOffBeat ? phases[phaseIndex] : "inactive";
         const maximumReserve = targetReserve();
         if (completed && frozenScore === null) frozenScore = reserve;
         const score = frozenScore === null ? reserve : frozenScore;
@@ -650,8 +665,8 @@
         document.querySelector("#level-name").textContent = config().title;
         document.querySelector("#level-intro").textContent = config().description;
         document.querySelector("#level-instructions").textContent = config().instructions;
-        document.querySelector("#level-rule").textContent = config().dampeners
-          ? "One move per off-beat window"
+        document.querySelector("#level-rule").textContent = config().constraints.moveOnlyOnOffBeat
+          ? `${config().constraints.movesPerOffBeat} move per off-beat window`
           : "Untimed · no failure condition";
         document.querySelector("#board-title").textContent = currentLevel === 1
           ? "Two-node thermopile · 2 doors"
@@ -663,10 +678,10 @@
         globalScore.textContent = `+${score}`;
         hudProgress.textContent = `${reserve} / ${maximumReserve}`;
         rhythmElement.dataset.state = phase;
-        phaseLabel.textContent = config().dampeners
+        phaseLabel.textContent = config().constraints.moveOnlyOnOffBeat
           ? phase === "off-beat" ? "Off-beat · move now" : phase === "dampener" ? "Dampener active" : "On-beat"
           : "Inactive · Level 1";
-        pulseButton.hidden = !config().dampeners || completed;
+        pulseButton.hidden = !config().constraints.moveOnlyOnOffBeat || completed;
         nextButton.hidden = currentLevel !== 1 || !completed;
         doorElement.dataset.state = completed ? "completed" : "idle";
         doorElement.dataset.reserve = String(reserve);
@@ -741,7 +756,7 @@
           const node = nodes.find(item => item.id === nodeElement.dataset.nodeId);
           selectedId = selectedId === node.id ? null : node.id;
           statusElement.textContent = selectedId
-            ? config().dampeners
+            ? config().constraints.moveOnlyOnOffBeat
               ? `${node.name} selected. Route it during the off-beat window.`
               : `${node.name} selected. Place it beside an ember; dampeners are inactive.`
             : "Selection cleared.";
@@ -753,7 +768,7 @@
         if (!slotElement || !selectedId || completed) return;
         const [rail, slotText] = slotElement.dataset.position.split(":");
         const slot = Number(slotText);
-        if (config().dampeners && phases[phaseIndex] !== "off-beat") {
+        if (config().constraints.moveOnlyOnOffBeat && phases[phaseIndex] !== "off-beat") {
           statusElement.textContent = phases[phaseIndex] === "dampener"
             ? "Acoustic dampener active. Advance the pulse and move during the off-beat."
             : "Wait for the off-beat window before moving a node.";
@@ -771,7 +786,7 @@
 
         movingNode.position = { rail, slot };
         selectedId = null;
-        if (config().dampeners) phaseIndex = 0;
+        if (config().constraints.moveOnlyOnOffBeat) phaseIndex = 0;
         completed = isSolved();
         saveCheckpoint();
         statusElement.textContent = completed
@@ -806,7 +821,7 @@
       window.addEventListener("blur", () => heldKeys.clear());
 
       pulseButton.addEventListener("click", () => {
-        if (!config().dampeners || completed) return;
+        if (!config().constraints.moveOnlyOnOffBeat || completed) return;
         phaseIndex = (phaseIndex + 1) % phases.length;
         statusElement.textContent = phases[phaseIndex] === "off-beat"
           ? "Off-beat window open. Make one move now."

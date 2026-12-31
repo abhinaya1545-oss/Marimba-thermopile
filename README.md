@@ -20,7 +20,9 @@ After the tutorial win, **Next level** unlocks Level 2: route six nodes across
 four rails to power three doors. Its acoustic dampeners block moves except
 during the off-beat. Advance the pulse through on-beat and dampener to open a
 one-move window; each successful move closes that window. Level and node
-positions autosave, while pulse phase and selection reset on reload.
+positions autosave. The off-beat rule is saved separately from node positions
+and applies only to Level 2; pulse phase and selection reset on reload. Shared
+placement controls and the one-charge-per-rail rule are unchanged.
 
 ## Interaction tests
 
