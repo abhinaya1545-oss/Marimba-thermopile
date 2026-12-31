@@ -229,6 +229,36 @@
     .node-name { font-size: .78rem; font-weight: 700; }
     .node-reserve { font-family: Consolas, monospace; font-size: .65rem; opacity: .8; }
 
+    .collector {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+      padding: 13px 15px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #182120;
+      transition: border-color .2s, background .2s, box-shadow .2s;
+    }
+    .collector[data-state="completed"] {
+      border-color: var(--green);
+      background: #1b2a21;
+      box-shadow: 0 0 18px #a9e28822;
+    }
+    .collector-title { color: #e8e6d8; font-weight: 700; }
+    .collector-value { color: var(--cool); font-family: Consolas, monospace; font-size: .82rem; }
+    .collector[data-state="completed"] .collector-value { color: var(--green); }
+    .bindings { margin: 13px 2px 0; color: var(--muted); font-size: .8rem; line-height: 1.55; }
+    .bindings kbd {
+      padding: 2px 5px;
+      border: 1px solid #53625d;
+      border-radius: 4px;
+      background: #202b28;
+      color: #e8e6d8;
+      font: .74rem Consolas, monospace;
+    }
+
     .footer-note { margin: 17px 2px 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
     .visually-hidden {
       position: absolute;
@@ -301,6 +331,11 @@
         </div>
       </div>
       <div class="rails" id="rails"></div>
+      <section class="collector" id="collector" data-position="bottom" data-shape="collector" data-state="idle" data-reserve="0" aria-live="polite">
+        <span class="collector-title">Thermal collector</span>
+        <span class="collector-value" id="collector-value">0 / 8 reserve</span>
+      </section>
+      <p class="bindings"><strong>Bindings:</strong> Pointer — click a node, then an empty slot. Keyboard — <kbd>Tab</kbd> to that same node or slot and press <kbd>Enter</kbd> or <kbd>Space</kbd>. <kbd>Enter</kbd>/<kbd>Space</kbd> also activate the pulse and reset controls.</p>
       <p class="footer-note">Select a node, advance the pulse to <strong>OFF-BEAT</strong>, then place it in an empty slot. A movement spends the off-beat window. Pair each rail's ember and cooling nodes to charge the doors.</p>
     </section>
   </main>
@@ -314,12 +349,6 @@
         { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } }
       ];
       const railIds = ["A", "B", "C"];
-      const targetPositions = {
-        "ember-a": { rail: "A", slot: 0 },
-        "cooling-a": { rail: "A", slot: 1 },
-        "ember-b": { rail: "B", slot: 0 },
-        "cooling-b": { rail: "B", slot: 1 }
-      };
       const phases = ["on-beat", "dampener", "off-beat"];
       const board = document.querySelector("#board");
       const railsElement = document.querySelector("#rails");
@@ -328,6 +357,9 @@
       const statusElement = document.querySelector("#status");
       const doorElement = document.querySelector("#door");
       const doorValue = document.querySelector("#door-value");
+      const collectorElement = document.querySelector("#collector");
+      const collectorValue = document.querySelector("#collector-value");
+      const heldKeys = new Set();
       let nodes;
       let selectedId;
       let phaseIndex;
@@ -346,25 +378,41 @@
         render();
       }
 
-      function positionMatches(left, right) {
-        return left.rail === right.rail && left.slot === right.slot;
+      function reserveCollected() {
+        return railIds.reduce((total, railId) => {
+          const railNodes = nodes.filter(node => node.position.rail === railId);
+          const hasEmber = railNodes.some(node => node.charge === "ember");
+          const hasCooling = railNodes.some(node => node.charge === "cooling");
+          return hasEmber && hasCooling
+            ? total + railNodes.reduce((sum, node) => sum + node.reserveValue, 0)
+            : total;
+        }, 0);
       }
 
       function isSolved() {
-        return nodes.every(node => positionMatches(node.position, targetPositions[node.id]));
+        return railIds.slice(0, 2).every(railId => {
+          const railNodes = nodes.filter(node => node.position.rail === railId);
+          return railNodes.length === 2
+            && railNodes.some(node => node.charge === "ember")
+            && railNodes.some(node => node.charge === "cooling");
+        }) && nodes.every(node => node.position.rail !== "C");
       }
 
       function nodeAt(rail, slot) {
         return nodes.find(node => node.position.rail === rail && node.position.slot === slot);
       }
 
-      function render() {
+      function render(focusNodeId) {
         const phase = phases[phaseIndex];
+        const reserve = reserveCollected();
         rhythmElement.dataset.state = phase;
         phaseLabel.textContent = phase === "off-beat" ? "Off-beat · safe window" : phase.replace("-", " ");
         doorElement.dataset.state = completed ? "completed" : "idle";
-        doorElement.dataset.reserve = String(completed ? 8 : 0);
-        doorValue.textContent = `${completed ? 8 : 0} / 8 reserve`;
+        doorElement.dataset.reserve = String(reserve);
+        doorValue.textContent = `${reserve} / 8 reserve`;
+        collectorElement.dataset.state = completed ? "completed" : selectedId ? "selected" : "idle";
+        collectorElement.dataset.reserve = String(reserve);
+        collectorValue.textContent = `${reserve} / 8 reserve`;
         board.dataset.state = completed ? "completed" : selectedId ? "selected" : "idle";
         railsElement.replaceChildren();
 
@@ -417,6 +465,7 @@
           rail.append(slots);
           railsElement.append(rail);
         }
+        if (focusNodeId) railsElement.querySelector(`[data-node-id="${focusNodeId}"]`)?.focus();
       }
 
       railsElement.addEventListener("click", event => {
@@ -426,7 +475,7 @@
           const node = nodes.find(item => item.id === nodeElement.dataset.nodeId);
           selectedId = selectedId === node.id ? null : node.id;
           statusElement.textContent = selectedId ? `${node.name} selected. Move only on the off-beat.` : "Selection cleared.";
-          render();
+          render(event.detail === 0 ? node.id : null);
           return;
         }
 
@@ -453,18 +502,25 @@
         phaseIndex = 0;
         completed = isSolved();
         statusElement.textContent = completed
-          ? "Thermopile balanced. Both auxiliary doors are powered."
+          ? "Thermopile balanced. The collector is full and both auxiliary doors are powered."
           : "Node moved. The off-beat is spent; listen for the next safe window.";
-        render();
+        render(event.detail === 0 ? movingNode.id : null);
       });
 
-      railsElement.addEventListener("keydown", event => {
-        const nodeElement = event.target.closest("[data-node-id]");
-        if (nodeElement && (event.key === "Enter" || event.key === " ")) {
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.code !== "Space") return;
+        const target = event.target.closest?.("#rails .node, #rails .slot, #pulse-button, #reset-button");
+        if (!target) return;
+        if (heldKeys.has(event.code) || event.repeat) {
           event.preventDefault();
-          nodeElement.click();
+          return;
         }
+        heldKeys.add(event.code);
+        event.preventDefault();
+        target.click();
       });
+      document.addEventListener("keyup", event => heldKeys.delete(event.code));
+      window.addEventListener("blur", () => heldKeys.clear());
 
       document.querySelector("#pulse-button").addEventListener("click", () => {
         if (completed) return;
