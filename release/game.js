@@ -66,6 +66,8 @@
   const resultMessage = document.querySelector("#result-message");
   const resultAction = document.querySelector("#result-action");
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let audioContext = null;
+  let audioGain = null;
 
   const state = {
     stage: 1,
@@ -117,6 +119,44 @@
     if (state.phase === "warning") return config().warningMs;
     if (state.phase === "active") return config().activeMs;
     return config().recoveryMs;
+  }
+  function unlockAudio() {
+    if (state.muted) return;
+    if (!audioContext && window.AudioContext) {
+      try {
+        audioContext = new window.AudioContext();
+        audioGain = audioContext.createGain();
+        audioGain.gain.value = 0.08;
+        audioGain.connect(audioContext.destination);
+      } catch (error) {
+        statusElement.textContent = "Audio unavailable; visual feedback remains active.";
+        console.warn("Web Audio could not start.", error);
+        return;
+      }
+    }
+    if (audioContext && audioContext.state === "suspended") {
+      audioContext.resume().catch(error => console.warn("Web Audio resume failed.", error));
+    }
+  }
+  function playCue(cue) {
+    if (state.muted || !audioContext || !audioGain) return;
+    const notes = cue === "valid" ? [[660, 0, .09], [880, .07, .12]]
+      : cue === "warning" ? [[220, 0, .14], [185, .17, .14]]
+        : [[523, 0, .15], [659, .12, .15], [784, .24, .24]];
+    for (const [frequency, offset, duration] of notes) {
+      const oscillator = audioContext.createOscillator();
+      const envelope = audioContext.createGain();
+      const start = audioContext.currentTime + offset;
+      oscillator.type = cue === "warning" ? "triangle" : "sine";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      envelope.gain.setValueAtTime(.0001, start);
+      envelope.gain.exponentialRampToValueAtTime(.45, start + .012);
+      envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
+      oscillator.connect(envelope);
+      envelope.connect(audioGain);
+      oscillator.start(start);
+      oscillator.stop(start + duration + .01);
+    }
   }
   function phaseRemaining(now = Date.now()) {
     return Math.max(0, getPhaseDuration() - (now - state.phaseStartedAt));
@@ -290,7 +330,7 @@
     ctx.textAlign = "right";
     ctx.fillStyle = completed ? COLORS.green : COLORS.muted;
     ctx.font = "11px Consolas, monospace";
-    ctx.fillText(completed ? "CHARGE SPENT" : goal ? `${currentEnergy(rail)} / ${DOOR_COST} HEAT` : "STAGING", rect.x + rect.width - 13, rect.y + 26);
+    ctx.fillText(completed ? "CHARGE SPENT" : goal ? `${state.chargedRails.has(rail) ? DOOR_COST : currentEnergy(rail)} / ${DOOR_COST} HEAT` : "STAGING", rect.x + rect.width - 13, rect.y + 26);
     ctx.textAlign = "left";
 
     for (let slotIndex = 0; slotIndex < 2; slotIndex += 1) {
@@ -468,6 +508,7 @@
     state.phase = phase;
     state.phaseStartedAt = Date.now();
     state.movesInWindow = phase === "recovery" ? 1 : 0;
+    if (phase === "warning") playCue("warning");
     render();
   }
   function stopCycle() {
@@ -533,6 +574,7 @@
     state.feedback = "complete";
     state.feedbackUntil = performance.now() + 1000;
     state.status = state.stage === 1 ? "Level 1 complete. Next level is ready." : "Final victory. Both amphitheater stages are cleared.";
+    playCue("complete");
     save();
     render();
     if (state.stage === 2) showResult("victory", "Final victory", "Both stages are complete. All five auxiliary doors are powered.");
@@ -591,6 +633,7 @@
     clearResult();
     if (config().dampeners) state.movesInWindow -= 1;
     addEnergyForNewDoors();
+    playCue("valid");
     state.status = `Node routed. Collector holds ${state.collected} of ${getHeatTarget()} heat.`;
     state.feedback = state.feedback === "charge" ? "charge" : "success";
     if (solved()) completeStage();
@@ -652,12 +695,16 @@
   }
 
   canvas.addEventListener("pointerdown", event => {
+    if (event.isTrusted) unlockAudio();
     canvas.focus();
     const point = canvasCoordinates(event);
     const object = hitTest(point);
     state.pointerObjects = sceneObjects();
     handleObject(object);
   });
+  document.addEventListener("pointerdown", event => {
+    if (event.isTrusted && event.target !== muteButton) unlockAudio();
+  }, true);
   canvas.addEventListener("keydown", event => {
     const directions = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
     if (Object.prototype.hasOwnProperty.call(directions, event.key)) {
@@ -669,12 +716,20 @@
     } else if (event.key === "Escape") {
       state.selectedId = null;
       setStatus("Selection cleared.");
-    } else if (event.key.toLowerCase() === "r") {
-      event.preventDefault();
-      resetStage();
     }
   });
-  window.addEventListener("blur", () => { state.selectedId = null; });
+  document.addEventListener("keydown", event => {
+    if (event.key.toLowerCase() === "r" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      resetStage();
+      return;
+    }
+    if (event.isTrusted && !state.muted) unlockAudio();
+  });
+  window.addEventListener("blur", () => {
+    state.selectedId = null;
+    render();
+  });
   nextButton.addEventListener("click", () => {
     if (state.stage === 1 && state.stageWon) startStage(2, "Level 2 ready. Watch the warning and move during recovery.");
   });
@@ -689,6 +744,7 @@
     state.muted = !state.muted;
     muteButton.setAttribute("aria-pressed", String(state.muted));
     muteButton.textContent = state.muted ? "Sound off" : "Sound on";
+    if (audioGain && audioContext) audioGain.gain.setTargetAtTime(state.muted ? 0 : .08, audioContext.currentTime, .01);
   });
 
   function resizeCanvas() {
