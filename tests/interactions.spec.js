@@ -434,7 +434,8 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
   await expect(page.locator("#game-result")).toHaveAttribute("data-result", "victory");
   await expect(page.locator("#game-result")).toHaveCount(1);
 
-  await clickAtSpriteCenter(page, page.locator("#result-retry"));
+  await page.locator("#result-retry").focus();
+  await page.keyboard.press("Enter");
   await expect(page.locator("#game-result")).toBeHidden();
   await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "1");
   await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "idle");

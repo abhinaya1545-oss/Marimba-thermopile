@@ -33,11 +33,11 @@ mutes gameplay cues; the collector animation, warning light/meter, success
 outline, and result panel keep each event visible when muted. Reduced-motion
 preferences suppress the traveling energy animation.
 
-Clearance requires both stages to be completed. Level 2's **Check final
-clearance** button reports the first unmet condition; a completed Level 2 board
-shows the single final-victory result. **Retry level** restores the Level 2
-opening while keeping the tutorial clear, and **Play again** resets both stages
-to the original Level 1 layout.
+Level 1 completion exposes **Next level**; clearing Level 2 shows the final
+victory. Level 2's **Check final clearance** button shows a loss panel with the
+first unmet condition. Buttons support pointer and keyboard activation.
+**Retry level** or `R` restores the current-stage opening, while **Play again**
+resets both stages to the original Level 1 layout.
 
 ## Interaction tests
 

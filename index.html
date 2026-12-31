@@ -622,6 +622,7 @@
       let powerFeedbackTimer = null;
       let visualCueTimer = null;
       let audioContext = null;
+      let masterGain = null;
       let audioUnlocked = false;
       let audioMuted = false;
       let completedStages = { 1: false, 2: false };
@@ -631,7 +632,6 @@
       }
 
       function unlockAudio() {
-        if (audioMuted) return;
         if (!audioContext) {
           if (!window.AudioContext) {
             audioToggleButton.dataset.available = "false";
@@ -640,6 +640,9 @@
           }
           try {
             audioContext = new window.AudioContext();
+            masterGain = audioContext.createGain();
+            masterGain.gain.value = audioMuted ? 0 : 1;
+            masterGain.connect(audioContext.destination);
           } catch (error) {
             audioToggleButton.dataset.available = "false";
             statusElement.textContent = "Audio could not start; visual feedback remains active.";
@@ -661,10 +664,13 @@
         audioToggleButton.setAttribute("aria-pressed", String(muted));
         audioToggleButton.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound");
         audioToggleButton.textContent = muted ? "Sound off" : "Sound on";
+        if (masterGain && audioContext) {
+          masterGain.gain.setTargetAtTime(muted ? 0 : 1, audioContext.currentTime, .01);
+        }
       }
 
       function playCue(name) {
-        if (audioMuted || !audioUnlocked || !audioContext) return;
+        if (audioMuted || !audioUnlocked || !audioContext || !masterGain) return;
         const cues = {
           valid: [
             { frequency: 660, at: 0, duration: .09, type: "sine" },
@@ -690,7 +696,7 @@
           gain.gain.exponentialRampToValueAtTime(.035, startAt + .012);
           gain.gain.exponentialRampToValueAtTime(.0001, startAt + note.duration);
           oscillator.connect(gain);
-          gain.connect(audioContext.destination);
+          gain.connect(masterGain);
           oscillator.start(startAt);
           oscillator.stop(startAt + note.duration + .01);
         }
