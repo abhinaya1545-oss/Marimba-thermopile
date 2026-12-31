@@ -93,15 +93,20 @@ test("Level 1 advances into a winnable Level 2 using mouse and keyboard", async 
   await moveWithPointer(page, "ember-c", "A", 1);
   game = await snapshot(page);
   expect(game.nodes.find(node => node.id === "ember-c")).toMatchObject({ rail: "D", slot: 0 });
-  await expect(page.locator("#status")).toContainText("identically charged");
-  await expect(page.locator("#scene")).toHaveAttribute("data-phase", "warning");
+  await expect(page.locator("#status")).toContainText("Dampener warning");
 
   await page.clock.runFor(5200);
   await expect(page.locator("#phase-value")).toHaveAttribute("data-phase", "recovery");
+  await clickSceneObject(page, "A:1");
+  game = await snapshot(page);
+  expect(game.nodes.find(node => node.id === "ember-c")).toMatchObject({ rail: "D", slot: 0 });
+  await expect(page.locator("#status")).toContainText("identically charged");
+  await expect(page.locator("#scene")).toHaveAttribute("data-phase", "recovery");
+
   await moveWithPointer(page, "cooling-c", "A", 1);
   game = await snapshot(page);
   expect(game.nodes.find(node => node.id === "cooling-c")).toMatchObject({ rail: "A", slot: 1 });
-  expect(game.timerStarts).toBe(2);
+  expect(game.timerStarts).toBe(1);
 
   await page.clock.runFor(5200);
   await expect(page.locator("#phase-value")).toHaveAttribute("data-phase", "recovery");
@@ -138,9 +143,7 @@ test("same-charge and pointer-boundary attempts fail without moving or scoring",
   expect(game.selectedId).toBe("ember-c");
   expect(game.collected).toBe(4);
 
-  await page.clock.runFor(5200);
   await moveWithPointer(page, "cooling-c", "A", 1);
-  await page.clock.runFor(5200);
   await page.locator("#check-button").click();
   await expect(page.locator("#result")).toHaveAttribute("data-result", "loss");
   await expect(page.locator("#result-message")).toContainText("Ember III remains on staging Rail D");
@@ -170,8 +173,13 @@ test("three restart paths reset state without duplicating the dampener loop", as
 
   await page.clock.runFor(5200);
   await moveWithPointer(page, "cooling-c", "A", 1);
-  await page.clock.runFor(5200);
+  await page.clock.runFor(2200);
+  await expect(page.locator("#phase-value")).toHaveAttribute("data-phase", "active");
   await moveWithPointer(page, "ember-c", "C", 1);
+  await expect(page.locator("#status")).toContainText("Acoustic dampener active");
+  await page.clock.runFor(3000);
+  await expect(page.locator("#phase-value")).toHaveAttribute("data-phase", "recovery");
+  await clickSceneObject(page, "C:1");
   expect((await snapshot(page)).result).toBe("victory");
 
   await page.locator("#play-again-button").click();
