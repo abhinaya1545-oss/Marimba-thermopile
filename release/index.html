@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111719">
+  <meta name="description" content="A two-stage thermopile routing puzzle in a percussion amphitheater.">
+  <title>Marimba Thermopile — Static Release</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./game.js" defer></script>
+</head>
+<body>
+  <main class="game">
+    <header class="topline">
+      <div>
+        <p class="eyebrow">G1421 · Auxiliary doors</p>
+        <h1>The Quiet Between Strikes</h1>
+        <p class="intro" id="stage-description">Route cooling nodes to harvest heat gradients and power the amphitheater doors.</p>
+      </div>
+      <div class="door-readout" id="door-readout" aria-live="polite">
+        <span class="door-icon" aria-hidden="true">⌑</span>
+        <span class="door-label">Auxiliary doors</span>
+        <strong id="door-value">0 / 2 charges spent</strong>
+      </div>
+    </header>
+
+    <section class="hud" aria-label="Game status">
+      <div class="hud-level">
+        <span class="label" id="stage-name">Level 1 · Intro</span>
+        <span>Percussion amphitheater</span>
+      </div>
+      <div class="metric">
+        <span class="label">Heat collected</span>
+        <strong id="heat-value">0 / 8</strong>
+      </div>
+      <div class="metric">
+        <span class="label">Acoustic dampeners</span>
+        <strong id="phase-value" data-phase="inactive">Inactive</strong>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="buttons">
+        <button id="next-button" class="button primary" type="button" hidden>Next level</button>
+        <button id="check-button" class="button" type="button" hidden>Check final clearance</button>
+        <button id="retry-button" class="button" type="button">Retry stage</button>
+        <button id="play-again-button" class="button" type="button" hidden>Play again</button>
+        <button id="mute-button" class="button" type="button" aria-pressed="false">Sound on</button>
+      </div>
+      <p class="rule" id="rule-text">Untimed · dampeners inactive</p>
+    </div>
+
+    <p id="status" class="status" role="status" aria-live="polite">Level 1 ready. Pair cooling nodes with embers.</p>
+    <section id="result" class="result" data-result="none" aria-live="assertive" hidden>
+      <strong id="result-title"></strong>
+      <span id="result-message"></span>
+      <button id="result-action" class="button" type="button">Retry stage</button>
+    </section>
+
+    <section class="scene-wrap" aria-label="Thermopile game scene">
+      <canvas id="scene" width="960" height="500" tabindex="0"
+        role="application" aria-label="Thermopile rails. Click a node then an empty slot, or focus the scene and use arrow keys and Enter.">
+        This game requires a browser with HTML5 canvas support.
+      </canvas>
+    </section>
+    <p class="controls-help"><strong>Pointer:</strong> click a node, then an empty slot.
+      <strong>Keyboard:</strong> Tab to scene, arrows choose an object, Enter selects or places,
+      Escape clears selection, R retries.</p>
+    <p class="footer">Level 1 teaches heat gradients. Level 2 adds rapid recovery-window moves and same-charge rail collisions.</p>
+  </main>
+</body>
+</html>
