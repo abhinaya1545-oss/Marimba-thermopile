@@ -85,7 +85,6 @@ test("canvas pointer and keyboard play both stages through collision and timing 
 
   await page.clock.runFor(3000);
   await expect(page.locator("#phase-value")).toHaveAttribute("data-phase", "recovery");
-  await clickCanvas(page, 815, 303);
   await clickCanvas(page, 596, 303);
   await expect(page.locator("#status")).toContainText("identically charged");
   await expect(page.locator("#collector-value")).toHaveText("4 / 12 heat");
