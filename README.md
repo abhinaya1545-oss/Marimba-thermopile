@@ -18,15 +18,17 @@ including heat progress and powered doors.
 
 After the tutorial win, **Next level** unlocks Level 2: route six nodes across
 four rails to power three doors. Its acoustic dampeners block moves except
-during the off-beat. Advance the pulse through on-beat and dampener to open a
-one-move window; each successful move closes that window. Level and node
-positions autosave. The off-beat rule is saved separately from node positions
-and applies only to Level 2; pulse phase and selection reset on reload. Shared
-placement controls and the one-charge-per-rail rule are unchanged.
+during a timed recovery window. Each cycle gives a 2.2-second warning, a
+3-second active dampener interval, then a 1.8-second recovery window that
+allows one move. The visible meter counts down each phase; a successful move
+ends recovery immediately. Level and node positions autosave, while phase and
+selection reset on reload. Shared placement controls and the one-charge-per-
+rail rule are unchanged.
 
 ## Interaction tests
 
 Run `npm install`, `npx playwright install chromium`, then `npm test`. The
 Playwright tests click at the center of rendered object bounds and assert the
-score, collector, doors, node state, level progression, dampener windows, and
-local save/resume behavior for routes, near misses, and held-key repeat input.
+score, collector, doors, node state, level progression, warning/active/recovery
+timing boundaries, and local save/resume behavior for routes, near misses, and
+held-key repeat input.

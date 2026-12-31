@@ -445,8 +445,8 @@
           railIds: ["A", "B", "C"],
           goalRails: ["A", "B"],
           constraints: {
-            moveOnlyOnOffBeat: false,
-            movesPerOffBeat: 1
+            moveOnlyDuringRecovery: false,
+            movesPerRecovery: 1
           },
           nodes: [
             { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
@@ -521,9 +521,78 @@
         }));
       }
 
+      function phaseDuration() {
+        const constraints = config().constraints;
+        if (phaseIndex === 0) return constraints.warningDurationMs;
+        if (phaseIndex === 1) return constraints.activeDurationMs;
+        return constraints.recoveryDurationMs;
+      }
+
+      function renderPhase() {
+        const timed = config().constraints.moveOnlyDuringRecovery && !completed;
+        const phase = timed ? phases[phaseIndex] : "inactive";
+        rhythmElement.dataset.state = completed && currentLevel === 2 ? "completed" : phase;
+        phaseMeter.hidden = !timed;
+        if (!timed) {
+          phaseLabel.textContent = currentLevel === 2 && completed
+            ? "Dampeners silenced · complete"
+            : "Inactive · Level 1";
+          return;
+        }
+
+        const duration = phaseDuration();
+        const remaining = Math.max(0, duration - (Date.now() - phaseStartedAt));
+        const percent = duration > 0 ? Math.ceil((remaining / duration) * 100) : 0;
+        rhythmElement.dataset.remainingMs = String(Math.ceil(remaining));
+        phaseMeter.setAttribute("aria-valuenow", String(percent));
+        phaseMeter.setAttribute("aria-valuetext", `${(remaining / 1000).toFixed(1)} seconds`);
+        phaseMeterFill.style.transform = `scaleX(${remaining / duration})`;
+        const seconds = (remaining / 1000).toFixed(1);
+        phaseLabel.textContent = phase === "warning"
+          ? `Warning · active in ${seconds}s`
+          : phase === "active"
+            ? `Dampener active · ${seconds}s`
+            : `Recovery · ${seconds}s · move now`;
+      }
+
+      function enterPhase(index) {
+        phaseIndex = index;
+        phaseStartedAt = Date.now();
+        movesInWindow = phaseIndex === 2 ? config().constraints.movesPerRecovery : 0;
+        renderPhase();
+      }
+
+      function tickDampenerCycle() {
+        if (!config().constraints.moveOnlyDuringRecovery || completed) {
+          stopDampenerCycle();
+          return;
+        }
+        let elapsed = Date.now() - phaseStartedAt;
+        while (elapsed >= phaseDuration()) {
+          elapsed -= phaseDuration();
+          enterPhase((phaseIndex + 1) % phases.length);
+          phaseStartedAt = Date.now() - elapsed;
+        }
+        renderPhase();
+      }
+
+      function startDampenerCycle() {
+        stopDampenerCycle();
+        if (!config().constraints.moveOnlyDuringRecovery || completed) return;
+        enterPhase(0);
+        phaseTimer = window.setInterval(tickDampenerCycle, 50);
+      }
+
+      function stopDampenerCycle() {
+        if (phaseTimer !== null) {
+          window.clearInterval(phaseTimer);
+          phaseTimer = null;
+        }
+      }
+
       function saveCheckpoint() {
         const checkpoint = {
-          version: 3,
+          version: 4,
           level: currentLevel,
           constraints: { ...config().constraints },
           nodes: nodes.map(node => ({
@@ -560,7 +629,7 @@
           statusElement.textContent = "Could not read the saved layout. Starting a fresh Level 1.";
           return "invalid";
         }
-        if (!checkpoint || ![1, 2, 3].includes(checkpoint.version)
+        if (!checkpoint || ![1, 2, 3, 4].includes(checkpoint.version)
           || (checkpoint.version >= 2
             && (!Number.isInteger(checkpoint.level) || !Object.prototype.hasOwnProperty.call(levelConfigs, checkpoint.level)))
           || !Array.isArray(checkpoint.nodes)) {
@@ -571,12 +640,22 @@
 
         const savedLevel = checkpoint.version === 1 ? 1 : checkpoint.level;
         const savedConfig = levelConfigs[savedLevel];
-        if (checkpoint.version === 3
-          && (!checkpoint.constraints
-            || checkpoint.constraints.moveOnlyOnOffBeat !== savedConfig.constraints.moveOnlyOnOffBeat
-            || checkpoint.constraints.movesPerOffBeat !== savedConfig.constraints.movesPerOffBeat)) {
+        const validConstraints = checkpoint.version === 3
+          ? checkpoint.constraints
+            && checkpoint.constraints.moveOnlyOnOffBeat === (savedLevel === 2)
+            && checkpoint.constraints.movesPerOffBeat === 1
+          : checkpoint.version === 4
+            ? checkpoint.constraints
+              && checkpoint.constraints.moveOnlyDuringRecovery === savedConfig.constraints.moveOnlyDuringRecovery
+              && checkpoint.constraints.movesPerRecovery === savedConfig.constraints.movesPerRecovery
+              && (savedLevel === 1
+                || checkpoint.constraints.warningDurationMs === savedConfig.constraints.warningDurationMs
+                  && checkpoint.constraints.activeDurationMs === savedConfig.constraints.activeDurationMs
+                  && checkpoint.constraints.recoveryDurationMs === savedConfig.constraints.recoveryDurationMs)
+            : true;
+        if (!validConstraints) {
           saveStatus.textContent = "Saved checkpoint is invalid";
-          statusElement.textContent = "Saved Level 2 constraints do not match this game. Starting a fresh Level 1.";
+          statusElement.textContent = "Saved dampener rules do not match this game. Starting a fresh Level 1.";
           return "invalid";
         }
         if (checkpoint.nodes.length !== savedConfig.nodes.length) {
@@ -625,6 +704,7 @@
         selectedId = null;
         phaseIndex = 0;
         movesInWindow = 0;
+        phaseStartedAt = 0;
         completed = isSolved();
         frozenScore = completed ? reserveCollected() : null;
         saveStatus.textContent = "Resumed saved game";
@@ -635,6 +715,7 @@
       }
 
       function reset(message, focusRetry = false) {
+        stopDampenerCycle();
         nodes = openingLayout();
         railIds = config().railIds;
         selectedId = null;
@@ -645,8 +726,9 @@
         heldKeys.clear();
         statusElement.textContent = message || (currentLevel === 1
           ? "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive."
-          : "Level 2 ready. Pair the nodes and move only during each off-beat window.");
+          : "Level 2 ready. Watch the dampener warning; move quickly during recovery.");
         saveCheckpoint();
+        if (config().constraints.moveOnlyDuringRecovery) startDampenerCycle();
         render();
         if (focusRetry) resetButton.focus();
       }
@@ -681,7 +763,6 @@
 
       function render(focusNodeId) {
         const reserve = reserveCollected();
-        const phase = config().constraints.moveOnlyOnOffBeat ? phases[phaseIndex] : "inactive";
         const maximumReserve = targetReserve();
         if (completed && frozenScore === null) frozenScore = reserve;
         const score = frozenScore === null ? reserve : frozenScore;
@@ -689,8 +770,8 @@
         document.querySelector("#level-name").textContent = config().title;
         document.querySelector("#level-intro").textContent = config().description;
         document.querySelector("#level-instructions").textContent = config().instructions;
-        document.querySelector("#level-rule").textContent = config().constraints.moveOnlyOnOffBeat
-          ? `${config().constraints.movesPerOffBeat} move per off-beat window`
+        document.querySelector("#level-rule").textContent = config().constraints.moveOnlyDuringRecovery
+          ? `${(config().constraints.warningDurationMs / 1000).toFixed(1)}s warning · ${(config().constraints.activeDurationMs / 1000).toFixed(1)}s active · ${(config().constraints.recoveryDurationMs / 1000).toFixed(1)}s recovery`
           : "Untimed · no failure condition";
         document.querySelector("#board-title").textContent = currentLevel === 1
           ? "Two-node thermopile · 2 doors"
@@ -701,11 +782,6 @@
         levelHud.dataset.score = String(score);
         globalScore.textContent = `+${score}`;
         hudProgress.textContent = `${reserve} / ${maximumReserve}`;
-        rhythmElement.dataset.state = phase;
-        phaseLabel.textContent = config().constraints.moveOnlyOnOffBeat
-          ? phase === "off-beat" ? "Off-beat · move now" : phase === "dampener" ? "Dampener active" : "On-beat"
-          : "Inactive · Level 1";
-        pulseButton.hidden = !config().constraints.moveOnlyOnOffBeat || completed;
         nextButton.hidden = currentLevel !== 1 || !completed;
         doorElement.dataset.state = completed ? "completed" : "idle";
         doorElement.dataset.reserve = String(reserve);
@@ -716,6 +792,7 @@
         board.dataset.state = completed ? "completed" : selectedId ? "selected" : "idle";
         board.dataset.reserve = String(maximumReserve);
         railsElement.dataset.level = String(currentLevel);
+        renderPhase();
         railsElement.replaceChildren();
 
         for (const railId of railIds) {
@@ -780,8 +857,8 @@
           const node = nodes.find(item => item.id === nodeElement.dataset.nodeId);
           selectedId = selectedId === node.id ? null : node.id;
           statusElement.textContent = selectedId
-            ? config().constraints.moveOnlyOnOffBeat
-              ? `${node.name} selected. Route it during the off-beat window.`
+            ? config().constraints.moveOnlyDuringRecovery
+              ? `${node.name} selected. Move it during the short recovery window.`
               : `${node.name} selected. Place it beside an ember; dampeners are inactive.`
             : "Selection cleared.";
           render(event.detail === 0 ? node.id : null);
@@ -792,14 +869,14 @@
         if (!slotElement || !selectedId || completed) return;
         const [rail, slotText] = slotElement.dataset.position.split(":");
         const slot = Number(slotText);
-        if (config().constraints.moveOnlyOnOffBeat && phases[phaseIndex] !== "off-beat") {
-          statusElement.textContent = phases[phaseIndex] === "dampener"
-            ? "Acoustic dampener active. Advance the pulse and move during the off-beat."
-            : "Wait for the off-beat window before moving a node.";
+        if (config().constraints.moveOnlyDuringRecovery && phases[phaseIndex] !== "recovery") {
+          statusElement.textContent = phases[phaseIndex] === "active"
+            ? "Acoustic dampener active. Hold position until its recovery window."
+            : "Dampener warning: prepare to move when recovery opens.";
           return;
         }
-        if (config().constraints.moveOnlyOnOffBeat && movesInWindow === 0) {
-          statusElement.textContent = "This off-beat window is spent. Advance the pulse for another move.";
+        if (config().constraints.moveOnlyDuringRecovery && movesInWindow === 0) {
+          statusElement.textContent = "This recovery window is spent. Wait for the next one.";
           return;
         }
         if (nodeAt(rail, slot)) {
@@ -814,11 +891,12 @@
 
         movingNode.position = { rail, slot };
         selectedId = null;
-        if (config().constraints.moveOnlyOnOffBeat) {
+        if (config().constraints.moveOnlyDuringRecovery) {
           movesInWindow -= 1;
-          if (movesInWindow === 0) phaseIndex = 0;
+          if (movesInWindow === 0) enterPhase(0);
         }
         completed = isSolved();
+        if (completed) stopDampenerCycle();
         saveCheckpoint();
         statusElement.textContent = completed
           ? `Thermopile balanced. All ${config().goalRails.length} auxiliary doors are powered.`
@@ -838,7 +916,7 @@
           return;
         }
         if (event.key !== "Enter" && event.code !== "Space") return;
-        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button, #pulse-button, #next-button");
+        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button, #next-button");
         if (!target) return;
         if (heldKeys.has(event.code) || event.repeat) {
           event.preventDefault();
@@ -851,22 +929,10 @@
       document.addEventListener("keyup", event => heldKeys.delete(event.code));
       window.addEventListener("blur", () => heldKeys.clear());
 
-      pulseButton.addEventListener("click", () => {
-        if (!config().constraints.moveOnlyOnOffBeat || completed) return;
-        phaseIndex = (phaseIndex + 1) % phases.length;
-        movesInWindow = phases[phaseIndex] === "off-beat" ? config().constraints.movesPerOffBeat : 0;
-        statusElement.textContent = phases[phaseIndex] === "off-beat"
-          ? "Off-beat window open. Make one move now."
-          : phases[phaseIndex] === "dampener"
-            ? "Acoustic dampener active. Advance again to reach the off-beat."
-            : "On-beat. Advance through the dampener for the next move window.";
-        render();
-      });
-
       nextButton.addEventListener("click", () => {
         if (currentLevel !== 1 || !completed) return;
         currentLevel = 2;
-        reset("Level 2 ready. Pair all three rails; move one node per off-beat window.");
+        reset("Level 2 ready. Watch the warning, avoid the active interval, and move during recovery.");
       });
 
       resetButton.addEventListener("click", () => {
@@ -876,7 +942,7 @@
       function retryMessage(prefix) {
         return currentLevel === 1
           ? `${prefix}: Level 1 opening layout and score restored. This untimed level has no failure state.`
-          : `${prefix}: Level 2 opening layout restored; dampeners reset to on-beat.`;
+          : `${prefix}: Level 2 opening layout restored; dampener warning restarted.`;
       }
 
       const restoreResult = restoreCheckpoint();
@@ -893,6 +959,7 @@
           statusElement.textContent = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.";
         }
       }
+      if (config().constraints.moveOnlyDuringRecovery && !completed) startDampenerCycle();
       render();
     })();
   </script>
