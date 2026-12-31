@@ -19,7 +19,7 @@ async function clickNode(page, nodeRailIndex, slotIndex) {
 
 async function placeL1CoolingI(page) {
   await clickNode(page, 1, 1);
-  await clickNode(page, 0, 0);
+  await clickNode(page, 0, 1);
 }
 
 async function placeL1CoolingII(page) {
@@ -120,7 +120,7 @@ test("failure is explained and three restart paths restore the expected opening 
 
   await page.locator("#check-button").click();
   await expect(page.locator("#result-button")).toHaveText("Retry level");
-  await expect(page.locator("#status")).toContainText("Cooling III remains on Rail D");
+  await expect(page.locator("#status")).toContainText("Ember III remains on Rail D");
   await page.locator("#result-button").click();
   await expect(page.locator("#status")).toContainText("Level 2 restarted");
   await expect(page.locator("#phase-value")).toHaveAttribute("data-phase", "warning");

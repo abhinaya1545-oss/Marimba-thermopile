@@ -718,7 +718,6 @@
 
   document.addEventListener("keydown", event => {
     if (event.code !== "KeyR" || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     retryCurrentLevel();
   });
