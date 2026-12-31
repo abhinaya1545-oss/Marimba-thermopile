@@ -27,6 +27,15 @@ async function readLayout(page) {
   );
 }
 
+async function railsHaveNoLikeCharges(page) {
+  return page.locator(".rail").evaluateAll(rails =>
+    rails.every(rail => {
+      const charges = [...rail.querySelectorAll(".node")].map(node => node.dataset.charge);
+      return new Set(charges).size === charges.length;
+    })
+  );
+}
+
 async function routeCoolingNode(page, nodeId, slotPosition) {
   await clickAtSpriteCenter(page, page.locator(`[data-node-id="${nodeId}"]`));
   await clickAtSpriteCenter(page, page.locator(`.slot[data-position="${slotPosition}"]`));
@@ -34,10 +43,15 @@ async function routeCoolingNode(page, nodeId, slotPosition) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto(gameUrl);
+  await page.evaluate(() => localStorage.removeItem("marimba-thermopile.level1.v1"));
+  await page.reload();
   await page.locator("#reset-button").click();
 });
 
 test("Level 1 HUD and board fit on one desktop and mobile screen", async ({ page }) => {
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "1");
+  await expect(page.locator("#level-name")).toHaveText("Level 1 · Intro");
+  expect(await readLayout(page)).toEqual(openingLayout);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -144,10 +158,89 @@ test("node positions, heat, and completed doors resume from the local checkpoint
   await page.reload();
 
   await expect(page.locator("#save-status")).toHaveText("Resumed saved game");
-  await expect(page.locator("#status")).toContainText("both auxiliary doors remain powered");
+  await expect(page.locator("#status")).toContainText("all 2 auxiliary doors remain powered");
   await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
   await expect(page.locator("#global-score")).toHaveText("+8");
   await expect(page.locator("#collector-value")).toHaveText("8 / 8 reserve");
   await expect(page.locator("#door")).toHaveAttribute("data-state", "completed");
   await expect(page.locator(".node[data-state='completed']")).toHaveCount(4);
+});
+
+test("Level 2 unlocks after the unchanged Level 1 win and routes on safe pulse windows", async ({ page }) => {
+  await expect(page.locator("#next-button")).toBeHidden();
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  await routeCoolingNode(page, "cooling-b", "B:1");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator("#next-button")).toBeVisible();
+  await clickAtSpriteCenter(page, page.locator("#next-button"));
+
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await expect(page.locator("#level-name")).toHaveText("Level 2 · Advanced");
+  await expect(page.locator("#pulse-button")).toBeVisible();
+  await expect(page.locator("#next-button")).toBeHidden();
+  await expect(page.locator(".node")).toHaveCount(6);
+  await expect(page.locator(".rail")).toHaveCount(4);
+  await expect(page.locator("#collector-value")).toHaveText("4 / 12 reserve");
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(scrollHeight).toBeLessThanOrEqual(viewport.height);
+  }
+  expect(await readLayout(page)).toEqual([
+    ["cooling-a", "B:1"],
+    ["cooling-b", "C:0"],
+    ["cooling-c", "D:1"],
+    ["ember-a", "A:0"],
+    ["ember-b", "B:0"],
+    ["ember-c", "D:0"]
+  ]);
+  expect(await railsHaveNoLikeCharges(page)).toBe(true);
+
+  await clickAtSpriteCenter(page, page.locator('[data-node-id="cooling-c"]'));
+  await page.locator("#pulse-button").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "dampener");
+  await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
+  await expect(page.locator("#status")).toContainText("Acoustic dampener active");
+  await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "D:1");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 12 reserve");
+
+  await clickAtSpriteCenter(page, page.locator("#pulse-button"));
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "off-beat");
+  await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
+  await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "A:1");
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "on-beat");
+  await expect(page.locator("#collector-value")).toHaveText("8 / 12 reserve");
+  expect(await railsHaveNoLikeCharges(page)).toBe(true);
+
+  await page.reload();
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "on-beat");
+  await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "A:1");
+
+  await clickAtSpriteCenter(page, page.locator('[data-node-id="ember-c"]'));
+  await clickAtSpriteCenter(page, page.locator("#pulse-button"));
+  await clickAtSpriteCenter(page, page.locator("#pulse-button"));
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "off-beat");
+  await clickAtSpriteCenter(page, page.locator('.slot[data-position="C:1"]'));
+
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator("#collector-value")).toHaveText("12 / 12 reserve");
+  await expect(page.locator("#door")).toHaveAttribute("data-state", "completed");
+  await expect(page.locator(".node[data-state='completed']")).toHaveCount(6);
+  expect(await railsHaveNoLikeCharges(page)).toBe(true);
+
+  await page.keyboard.press("r");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-level", "2");
+  await expect(page.locator("#level-hud")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "on-beat");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 12 reserve");
+  expect(await readLayout(page)).toEqual([
+    ["cooling-a", "B:1"],
+    ["cooling-b", "C:0"],
+    ["cooling-c", "D:1"],
+    ["ember-a", "A:0"],
+    ["ember-b", "B:0"],
+    ["ember-c", "D:0"]
+  ]);
 });

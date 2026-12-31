@@ -16,9 +16,15 @@ Level 1 is untimed and has no failure state. Retry anytime with the button or
 Valid node positions are autosaved in this browser and restored on reload,
 including heat progress and powered doors.
 
+After the tutorial win, **Next level** unlocks Level 2: route six nodes across
+four rails to power three doors. Its acoustic dampeners block moves except
+during the off-beat. Advance the pulse through on-beat and dampener to open a
+one-move window; each successful move closes that window. Level and node
+positions autosave, while pulse phase and selection reset on reload.
+
 ## Interaction tests
 
 Run `npm install`, `npx playwright install chromium`, then `npm test`. The
 Playwright tests click at the center of rendered object bounds and assert the
-score, collector, door, node state, and local save/resume behavior for routes,
-near misses, and held-key repeat input.
+score, collector, doors, node state, level progression, dampener windows, and
+local save/resume behavior for routes, near misses, and held-key repeat input.

@@ -126,6 +126,11 @@
       box-shadow: 0 0 0 4px #59636122;
     }
     .phase-label { display: block; margin-top: 3px; color: var(--muted); font-size: .78rem; }
+    #rhythm[data-state="dampener"] .phase-light { background: #da7972; box-shadow: 0 0 0 4px #da797222; }
+    #rhythm[data-state="off-beat"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e33; }
+    #rhythm[data-state="off-beat"] .phase-label { color: var(--green); }
+    #rhythm[data-state="dampener"] .phase-label { color: #f1988d; }
+    #rhythm[data-state="inactive"] .phase-light { background: var(--green); box-shadow: 0 0 0 4px #b8e59e22; }
 
     .button {
       min-height: 42px;
@@ -191,6 +196,7 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 13px;
     }
+    .rails[data-level="2"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
     .rail {
       min-width: 0;
@@ -325,6 +331,7 @@
       .board-header .label { font-size: .58rem; }
       .legend { gap: 6px; font-size: .65rem; }
       .rails { gap: 5px; }
+      .rails[data-level="2"] { gap: 4px; }
       .rail { padding: 6px 4px; }
       .rail-heading { flex-direction: column; min-height: 0; margin-bottom: 4px; font-size: .59rem; }
       .rail-reserve { font-size: .54rem; }
@@ -348,9 +355,9 @@
   <main class="game">
     <header class="topline">
       <div>
-        <div class="eyebrow">G1421 · Level 1</div>
+        <div class="eyebrow" id="level-eyebrow">G1421 · Level 1</div>
         <h1>The Quiet Between Strikes</h1>
-        <p class="intro">Pair cooling embers with warm nodes to harvest heat and power the doors.</p>
+        <p class="intro" id="level-intro">Pair cooling embers with warm nodes to harvest heat and power the doors.</p>
       </div>
       <section class="door" id="door" data-shape="door" data-state="idle" data-reserve="0" data-position="right">
         <div class="door-art" aria-hidden="true">⌑</div>
@@ -361,7 +368,7 @@
 
     <section class="level-hud" id="level-hud" data-shape="hud" data-state="idle" data-reserve="0" data-score="0" data-position="top">
       <div class="hud-level">
-        <span class="label">Level 1 · Intro</span>
+        <span class="label" id="level-name">Level 1 · Intro</span>
         <span class="hud-subtitle">Percussion amphitheater</span>
         <span class="hud-save-status" id="save-status" aria-live="polite">Progress autosaves locally</span>
       </div>
@@ -384,8 +391,10 @@
         </div>
       </div>
       <div class="controls">
+        <button class="button primary" id="pulse-button" type="button" hidden>Advance pulse</button>
+        <button class="button primary" id="next-button" type="button" hidden>Next level</button>
         <div class="retry-guidance">
-          <span>Untimed · no failure condition</span>
+          <span id="level-rule">Untimed · no failure condition</span>
           <span>Retry anytime · press <kbd>R</kbd></span>
         </div>
         <button class="button" id="reset-button" type="button">Retry level</button>
@@ -395,7 +404,7 @@
 
     <section class="board" id="board" aria-label="Thermopile network" data-position="center" data-shape="network" data-state="idle" data-reserve="8">
       <div class="board-header">
-        <span class="label">Two-node thermopile · 2 doors</span>
+        <span class="label" id="board-title">Two-node thermopile · 2 doors</span>
         <div class="legend" aria-label="Node charge legend">
           <span class="legend-item"><span class="legend-shape ember"></span> Ember</span>
           <span class="legend-item"><span class="legend-shape cool"></span> Cooling</span>
@@ -407,22 +416,51 @@
         <span class="collector-value" id="collector-value">0 / 8 reserve</span>
       </section>
       <p class="bindings"><strong>Controls:</strong> Click a node, then a slot · Keyboard: <kbd>Tab</kbd> + <kbd>Enter</kbd>/<kbd>Space</kbd></p>
-      <p class="footer-note">Pair each cooling node with an ember on Rail A or B to power both doors.</p>
+      <p class="footer-note" id="level-instructions">Pair each cooling node with an ember on Rail A or B to power both doors.</p>
     </section>
   </main>
 
   <script>
     (() => {
-      const openingNodes = [
-        { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
-        { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
-        { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "B", slot: 1 } },
-        { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } }
-      ];
-      const railIds = ["A", "B", "C"];
+      const levelConfigs = {
+        1: {
+          title: "Level 1 · Intro",
+          description: "Pair cooling embers with warm nodes to harvest heat and power the doors.",
+          instructions: "Pair each cooling node with an ember on Rail A or B to power both doors.",
+          railIds: ["A", "B", "C"],
+          goalRails: ["A", "B"],
+          dampeners: false,
+          nodes: [
+            { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
+            { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
+            { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "B", slot: 1 } },
+            { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } }
+          ]
+        },
+        2: {
+          title: "Level 2 · Advanced",
+          description: "Route six thermal nodes across four rails. Active dampeners leave one move per off-beat window.",
+          instructions: "Pair cooling and ember nodes on Rails A, B, and C. Move only during the off-beat; each move spends that window.",
+          railIds: ["A", "B", "C", "D"],
+          goalRails: ["A", "B", "C"],
+          dampeners: true,
+          nodes: [
+            { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
+            { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
+            { id: "ember-c", name: "Ember III", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "D", slot: 0 } },
+            { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "B", slot: 1 } },
+            { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } },
+            { id: "cooling-c", name: "Cooling III", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "D", slot: 1 } }
+          ]
+        }
+      };
+      const phases = ["on-beat", "dampener", "off-beat"];
+      let currentLevel = 1;
+      let railIds = levelConfigs[currentLevel].railIds;
       const board = document.querySelector("#board");
       const railsElement = document.querySelector("#rails");
       const rhythmElement = document.querySelector("#rhythm");
+      const phaseLabel = document.querySelector("#phase-label");
       const statusElement = document.querySelector("#status");
       const doorElement = document.querySelector("#door");
       const doorValue = document.querySelector("#door-value");
@@ -432,6 +470,8 @@
       const globalScore = document.querySelector("#global-score");
       const hudProgress = document.querySelector("#hud-progress");
       const resetButton = document.querySelector("#reset-button");
+      const pulseButton = document.querySelector("#pulse-button");
+      const nextButton = document.querySelector("#next-button");
       const saveStatus = document.querySelector("#save-status");
       const heldKeys = new Set();
       const checkpointKey = "marimba-thermopile.level1.v1";
@@ -439,9 +479,14 @@
       let selectedId;
       let completed;
       let frozenScore;
+      let phaseIndex = 0;
 
-      function openingLayout() {
-        return openingNodes.map(node => ({
+      function config() {
+        return levelConfigs[currentLevel];
+      }
+
+      function openingLayout(level = currentLevel) {
+        return levelConfigs[level].nodes.map(node => ({
           ...node,
           position: { ...node.position },
           state: "idle"
@@ -450,7 +495,8 @@
 
       function saveCheckpoint() {
         const checkpoint = {
-          version: 1,
+          version: 2,
+          level: currentLevel,
           nodes: nodes.map(node => ({
             id: node.id,
             rail: node.position.rail,
@@ -485,14 +531,24 @@
           statusElement.textContent = "Could not read the saved layout. Starting a fresh Level 1.";
           return "invalid";
         }
-        if (!checkpoint || checkpoint.version !== 1 || !Array.isArray(checkpoint.nodes)
-          || checkpoint.nodes.length !== openingNodes.length) {
+        if (!checkpoint || ![1, 2].includes(checkpoint.version)
+          || (checkpoint.version === 2
+            && (!Number.isInteger(checkpoint.level) || !Object.prototype.hasOwnProperty.call(levelConfigs, checkpoint.level)))
+          || !Array.isArray(checkpoint.nodes)) {
           saveStatus.textContent = "Saved checkpoint is invalid";
           statusElement.textContent = "Saved layout does not match this level. Starting a fresh Level 1.";
           return "invalid";
         }
 
-        const restoredNodes = openingLayout();
+        const savedLevel = checkpoint.version === 1 ? 1 : checkpoint.level;
+        const savedConfig = levelConfigs[savedLevel];
+        if (checkpoint.nodes.length !== savedConfig.nodes.length) {
+          saveStatus.textContent = "Saved checkpoint is invalid";
+          statusElement.textContent = "Saved layout does not match this level. Starting a fresh Level 1.";
+          return "invalid";
+        }
+
+        const restoredNodes = openingLayout(savedLevel);
         const seenIds = new Set();
         const seenPositions = new Set();
         for (const position of checkpoint.nodes) {
@@ -503,7 +559,7 @@
           }
           const node = restoredNodes.find(item => item.id === position.id);
           const key = `${position.rail}:${position.slot}`;
-          if (!node || seenIds.has(position.id) || !railIds.includes(position.rail)
+          if (!node || seenIds.has(position.id) || !savedConfig.railIds.includes(position.rail)
             || !Number.isInteger(position.slot) || position.slot < 0 || position.slot > 1
             || seenPositions.has(key)) {
             saveStatus.textContent = "Saved checkpoint is invalid";
@@ -514,8 +570,8 @@
           seenIds.add(position.id);
           seenPositions.add(key);
         }
-        if (seenIds.size !== openingNodes.length
-          || railIds.some(rail => {
+        if (seenIds.size !== savedConfig.nodes.length
+          || savedConfig.railIds.some(rail => {
             const charges = restoredNodes
               .filter(node => node.position.rail === rail)
               .map(node => node.charge);
@@ -526,31 +582,38 @@
           return "invalid";
         }
 
+        currentLevel = savedLevel;
+        railIds = savedConfig.railIds;
         nodes = restoredNodes;
         selectedId = null;
+        phaseIndex = 0;
         completed = isSolved();
         frozenScore = completed ? reserveCollected() : null;
         saveStatus.textContent = "Resumed saved game";
         statusElement.textContent = completed
-          ? "Saved game resumed. Thermopile balanced; both auxiliary doors remain powered."
+          ? `Saved game resumed. Thermopile balanced; all ${savedConfig.goalRails.length} auxiliary doors remain powered.`
           : "Saved game resumed. Your node positions and heat progress are restored.";
         return "restored";
       }
 
-      function reset(message = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.", focusRetry = false) {
+      function reset(message, focusRetry = false) {
         nodes = openingLayout();
+        railIds = config().railIds;
         selectedId = null;
+        phaseIndex = 0;
         completed = false;
         frozenScore = null;
         heldKeys.clear();
-        statusElement.textContent = message;
+        statusElement.textContent = message || (currentLevel === 1
+          ? "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive."
+          : "Level 2 ready. Pair the nodes and move only during each off-beat window.");
         saveCheckpoint();
         render();
         if (focusRetry) resetButton.focus();
       }
 
       function reserveCollected() {
-        return railIds.reduce((total, railId) => {
+        return config().goalRails.reduce((total, railId) => {
           const railNodes = nodes.filter(node => node.position.rail === railId);
           const hasEmber = railNodes.some(node => node.charge === "ember");
           const hasCooling = railNodes.some(node => node.charge === "cooling");
@@ -560,13 +623,17 @@
         }, 0);
       }
 
+      function targetReserve() {
+        return config().goalRails.length * 4;
+      }
+
       function isSolved() {
-        return railIds.slice(0, 2).every(railId => {
+        return config().goalRails.every(railId => {
           const railNodes = nodes.filter(node => node.position.rail === railId);
           return railNodes.length === 2
             && railNodes.some(node => node.charge === "ember")
             && railNodes.some(node => node.charge === "cooling");
-        }) && nodes.every(node => node.position.rail !== "C");
+        }) && nodes.every(node => config().goalRails.includes(node.position.rail));
       }
 
       function nodeAt(rail, slot) {
@@ -575,26 +642,49 @@
 
       function render(focusNodeId) {
         const reserve = reserveCollected();
+        const phase = config().dampeners ? phases[phaseIndex] : "inactive";
+        const maximumReserve = targetReserve();
         if (completed && frozenScore === null) frozenScore = reserve;
         const score = frozenScore === null ? reserve : frozenScore;
+        document.querySelector("#level-eyebrow").textContent = `G1421 · Level ${currentLevel}`;
+        document.querySelector("#level-name").textContent = config().title;
+        document.querySelector("#level-intro").textContent = config().description;
+        document.querySelector("#level-instructions").textContent = config().instructions;
+        document.querySelector("#level-rule").textContent = config().dampeners
+          ? "One move per off-beat window"
+          : "Untimed · no failure condition";
+        document.querySelector("#board-title").textContent = currentLevel === 1
+          ? "Two-node thermopile · 2 doors"
+          : "Multi-node thermopile · 3 doors";
+        document.querySelector("#level-hud").dataset.level = String(currentLevel);
         levelHud.dataset.state = completed ? "completed" : "idle";
         levelHud.dataset.reserve = String(reserve);
         levelHud.dataset.score = String(score);
         globalScore.textContent = `+${score}`;
-        hudProgress.textContent = `${reserve} / 8`;
-        rhythmElement.dataset.state = "inactive";
+        hudProgress.textContent = `${reserve} / ${maximumReserve}`;
+        rhythmElement.dataset.state = phase;
+        phaseLabel.textContent = config().dampeners
+          ? phase === "off-beat" ? "Off-beat · move now" : phase === "dampener" ? "Dampener active" : "On-beat"
+          : "Inactive · Level 1";
+        pulseButton.hidden = !config().dampeners || completed;
+        nextButton.hidden = currentLevel !== 1 || !completed;
         doorElement.dataset.state = completed ? "completed" : "idle";
         doorElement.dataset.reserve = String(reserve);
-        doorValue.textContent = `${reserve} / 8 reserve`;
+        doorValue.textContent = `${reserve} / ${maximumReserve} reserve`;
         collectorElement.dataset.state = completed ? "completed" : selectedId ? "selected" : "idle";
         collectorElement.dataset.reserve = String(reserve);
-        collectorValue.textContent = `${reserve} / 8 reserve`;
+        collectorValue.textContent = `${reserve} / ${maximumReserve} reserve`;
         board.dataset.state = completed ? "completed" : selectedId ? "selected" : "idle";
+        board.dataset.reserve = String(maximumReserve);
+        railsElement.dataset.level = String(currentLevel);
         railsElement.replaceChildren();
 
         for (const railId of railIds) {
           const railNodes = nodes.filter(node => node.position.rail === railId);
-          const railComplete = completed && railNodes.length === 2;
+          const railComplete = config().goalRails.includes(railId)
+            && railNodes.length === 2
+            && railNodes.some(node => node.charge === "ember")
+            && railNodes.some(node => node.charge === "cooling");
           const rail = document.createElement("section");
           rail.className = "rail";
           rail.dataset.position = railId;
@@ -651,7 +741,9 @@
           const node = nodes.find(item => item.id === nodeElement.dataset.nodeId);
           selectedId = selectedId === node.id ? null : node.id;
           statusElement.textContent = selectedId
-            ? `${node.name} selected. Place it beside an ember; dampeners are inactive.`
+            ? config().dampeners
+              ? `${node.name} selected. Route it during the off-beat window.`
+              : `${node.name} selected. Place it beside an ember; dampeners are inactive.`
             : "Selection cleared.";
           render(event.detail === 0 ? node.id : null);
           return;
@@ -661,6 +753,12 @@
         if (!slotElement || !selectedId || completed) return;
         const [rail, slotText] = slotElement.dataset.position.split(":");
         const slot = Number(slotText);
+        if (config().dampeners && phases[phaseIndex] !== "off-beat") {
+          statusElement.textContent = phases[phaseIndex] === "dampener"
+            ? "Acoustic dampener active. Advance the pulse and move during the off-beat."
+            : "Wait for the off-beat window before moving a node.";
+          return;
+        }
         if (nodeAt(rail, slot)) {
           statusElement.textContent = "That slot is occupied. Choose an empty slot.";
           return;
@@ -673,11 +771,12 @@
 
         movingNode.position = { rail, slot };
         selectedId = null;
+        if (config().dampeners) phaseIndex = 0;
         completed = isSolved();
         saveCheckpoint();
         statusElement.textContent = completed
-          ? "Thermopile balanced. The collector is full and both auxiliary doors are powered."
-          : `Node routed. The collector holds ${reserveCollected()} of 8 heat reserve.`;
+          ? `Thermopile balanced. All ${config().goalRails.length} auxiliary doors are powered.`
+          : `Node routed. The collector holds ${reserveCollected()} of ${targetReserve()} heat reserve.`;
         render(event.detail === 0 ? movingNode.id : null);
       });
 
@@ -689,11 +788,11 @@
           }
           heldKeys.add(event.code);
           event.preventDefault();
-          reset("Retry (R): opening layout and score restored. This untimed level has no failure state.", true);
+          reset(retryMessage("Retry (R)"), true);
           return;
         }
         if (event.key !== "Enter" && event.code !== "Space") return;
-        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button");
+        const target = event.target.closest?.("#rails .node, #rails .slot, #reset-button, #pulse-button, #next-button");
         if (!target) return;
         if (heldKeys.has(event.code) || event.repeat) {
           event.preventDefault();
@@ -706,19 +805,47 @@
       document.addEventListener("keyup", event => heldKeys.delete(event.code));
       window.addEventListener("blur", () => heldKeys.clear());
 
-      resetButton.addEventListener("click", () => {
-        reset("Retry: opening layout and score restored. This untimed level has no failure state.", true);
+      pulseButton.addEventListener("click", () => {
+        if (!config().dampeners || completed) return;
+        phaseIndex = (phaseIndex + 1) % phases.length;
+        statusElement.textContent = phases[phaseIndex] === "off-beat"
+          ? "Off-beat window open. Make one move now."
+          : phases[phaseIndex] === "dampener"
+            ? "Acoustic dampener active. Advance again to reach the off-beat."
+            : "On-beat. Advance through the dampener for the next move window.";
+        render();
       });
-      if (restoreCheckpoint() === "new") {
+
+      nextButton.addEventListener("click", () => {
+        if (currentLevel !== 1 || !completed) return;
+        currentLevel = 2;
+        reset("Level 2 ready. Pair all three rails; move one node per off-beat window.");
+      });
+
+      resetButton.addEventListener("click", () => {
+        reset(retryMessage("Retry"), true);
+      });
+
+      function retryMessage(prefix) {
+        return currentLevel === 1
+          ? `${prefix}: Level 1 opening layout and score restored. This untimed level has no failure state.`
+          : `${prefix}: Level 2 opening layout restored; dampeners reset to on-beat.`;
+      }
+
+      const restoreResult = restoreCheckpoint();
+      if (restoreResult !== "restored") {
+        currentLevel = 1;
+        railIds = config().railIds;
         nodes = openingLayout();
         selectedId = null;
         completed = false;
         frozenScore = null;
-        statusElement.textContent = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.";
-        render();
-      } else {
-        render();
+        phaseIndex = 0;
+        if (restoreResult === "new") {
+          statusElement.textContent = "Level 1 ready. Pair cooling nodes with embers; dampeners are inactive.";
+        }
       }
+      render();
     })();
   </script>
 </body>
