@@ -282,13 +282,60 @@
       border-radius: 7px;
       color: #191d1b;
       cursor: pointer;
-      transition: transform .15s, box-shadow .15s, border-color .15s;
+      transition: box-shadow .15s, border-color .15s;
     }
-    .node:hover { transform: translateY(-2px); }
+    .node:hover { box-shadow: 0 2px 8px #0006; }
     .node[data-charge="ember"] { background: #ffb966; }
     .node[data-charge="cooling"] { background: #83dfd5; }
     .node[data-state="selected"] { border-color: white; box-shadow: 0 0 0 3px #f7f5df55, 0 0 18px #ffffff44; }
     .node[data-state="completed"] { background: var(--green); box-shadow: 0 0 15px #b8e59e55; }
+    .rail[data-feedback="success"] {
+      outline: 3px solid var(--green);
+      outline-offset: 2px;
+      box-shadow: 0 0 20px #b8e59e66;
+      animation: power-confirm 1.15s ease-out;
+    }
+    .collector[data-feedback="success"], .door[data-feedback="success"] {
+      outline: 3px solid var(--green);
+      outline-offset: 2px;
+      animation: power-confirm 1.15s ease-out;
+    }
+    .slot[data-action="invalid"] {
+      border-color: #ff7777;
+      background: #402322;
+      box-shadow: 0 0 0 3px #ff777755;
+      animation: invalid-flash .5s ease-in-out;
+    }
+    .energy-effects {
+      position: fixed;
+      z-index: 20;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: visible;
+      pointer-events: none;
+    }
+    .energy-trail {
+      fill: none;
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-dasharray: 6 9;
+      opacity: .9;
+      animation: energy-flow .85s linear forwards;
+    }
+    .energy-dot { filter: drop-shadow(0 0 5px currentColor); }
+    @keyframes energy-flow {
+      to { stroke-dashoffset: -45; opacity: .15; }
+    }
+    @keyframes power-confirm {
+      0% { outline-color: #b8e59e; }
+      45% { outline-color: #f2ffcd; }
+      100% { outline-color: #b8e59e; }
+    }
+    @keyframes invalid-flash {
+      0%, 100% { background: #402322; }
+      40% { background: #702c2b; }
+    }
     .node-shape { display: grid; place-items: center; width: 28px; height: 28px; font-weight: 800; }
     .node-shape.ember { border: 2px solid #80420d; border-radius: 50%; }
     .node-shape.cooling { border: 2px solid #126761; transform: rotate(45deg); }
@@ -328,6 +375,14 @@
     }
 
     .footer-note { margin: 10px 2px 0; color: var(--muted); font-size: .78rem; line-height: 1.35; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+      }
+    }
     .visually-hidden {
       position: absolute;
       width: 1px;
@@ -399,7 +454,7 @@
       <section class="door" id="door" data-shape="door" data-state="idle" data-reserve="0" data-position="right">
         <div class="door-art" aria-hidden="true">⌑</div>
         <div class="label">Auxiliary doors</div>
-        <div class="door-value" id="door-value">0 / 8 reserve</div>
+        <div class="door-value" id="door-value">0 / 2 doors powered</div>
       </section>
     </header>
 
@@ -461,9 +516,11 @@
         <span class="collector-value" id="collector-value">0 / 8 reserve</span>
       </section>
       <p class="bindings"><strong>Controls:</strong> Click a node, then a slot · Keyboard: <kbd>Tab</kbd> + <kbd>Enter</kbd>/<kbd>Space</kbd></p>
-      <p class="footer-note" id="level-instructions">Pair each cooling node with an ember on Rail A or B to power both doors.</p>
+      <p class="footer-note" id="level-instructions">Pair an 80 C ember with a 20 C cooling node on Rail A or B. Their 60 C gradient integrates 4 heat; spend one charge per door.</p>
     </section>
   </main>
+
+  <svg class="energy-effects" id="energy-effects" aria-hidden="true" focusable="false"></svg>
 
   <script>
     (() => {
@@ -471,7 +528,7 @@
         1: {
           title: "Level 1 · Intro",
           description: "Pair cooling embers with warm nodes to harvest heat and power the doors.",
-          instructions: "Pair each cooling node with an ember on Rail A or B to power both doors.",
+          instructions: "Pair an 80 C ember with a 20 C cooling node. The 60 C gradient integrates 4 heat; spend one door charge to power each door.",
           railIds: ["A", "B", "C"],
           goalRails: ["A", "B"],
           constraints: {
@@ -479,16 +536,16 @@
             movesPerRecovery: 1
           },
           nodes: [
-            { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
-            { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
-            { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "B", slot: 1 } },
-            { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } }
+            { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", temperatureC: 80, reserveValue: 2, position: { rail: "A", slot: 0 } },
+            { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", temperatureC: 80, reserveValue: 2, position: { rail: "B", slot: 0 } },
+            { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", temperatureC: 20, reserveValue: 2, position: { rail: "B", slot: 1 } },
+            { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", temperatureC: 20, reserveValue: 2, position: { rail: "C", slot: 0 } }
           ]
         },
         2: {
           title: "Level 2 · Advanced",
           description: "Route six thermal nodes across four rails. Watch the warning, avoid the active dampener, and move fast in its short recovery window.",
-          instructions: "Pair cooling and ember nodes on Rails A, B, and C. The recovery lasts 1.8 seconds and allows one move.",
+          instructions: "Pair 80 C embers with 20 C cooling nodes on A, B, and C. Each 60 C gradient integrates 4 heat; spend one charge per door. Recovery allows one move.",
           railIds: ["A", "B", "C", "D"],
           goalRails: ["A", "B", "C"],
           constraints: {
@@ -499,12 +556,12 @@
             recoveryDurationMs: 1800
           },
           nodes: [
-            { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "A", slot: 0 } },
-            { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "B", slot: 0 } },
-            { id: "ember-c", name: "Ember III", charge: "ember", shape: "circle", reserveValue: 2, position: { rail: "D", slot: 0 } },
-            { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "B", slot: 1 } },
-            { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "C", slot: 0 } },
-            { id: "cooling-c", name: "Cooling III", charge: "cooling", shape: "diamond", reserveValue: 2, position: { rail: "D", slot: 1 } }
+            { id: "ember-a", name: "Ember I", charge: "ember", shape: "circle", temperatureC: 80, reserveValue: 2, position: { rail: "A", slot: 0 } },
+            { id: "ember-b", name: "Ember II", charge: "ember", shape: "circle", temperatureC: 80, reserveValue: 2, position: { rail: "B", slot: 0 } },
+            { id: "ember-c", name: "Ember III", charge: "ember", shape: "circle", temperatureC: 80, reserveValue: 2, position: { rail: "D", slot: 0 } },
+            { id: "cooling-a", name: "Cooling I", charge: "cooling", shape: "diamond", temperatureC: 20, reserveValue: 2, position: { rail: "B", slot: 1 } },
+            { id: "cooling-b", name: "Cooling II", charge: "cooling", shape: "diamond", temperatureC: 20, reserveValue: 2, position: { rail: "C", slot: 0 } },
+            { id: "cooling-c", name: "Cooling III", charge: "cooling", shape: "diamond", temperatureC: 20, reserveValue: 2, position: { rail: "D", slot: 1 } }
           ]
         }
       };
@@ -533,8 +590,14 @@
       const resultReason = document.querySelector("#result-reason");
       const resultRetryButton = document.querySelector("#result-retry");
       const saveStatus = document.querySelector("#save-status");
+      const energyEffects = document.querySelector("#energy-effects");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
       const heldKeys = new Set();
       const checkpointKey = "marimba-thermopile.level1.v1";
+      const doorChargeCost = 4;
+      const thermalReferenceDeltaC = 30;
+      let chargedDoorRails = new Set();
+      let harvestedHeat = 0;
       let nodes;
       let selectedId;
       let completed;
@@ -543,6 +606,8 @@
       let movesInWindow = 0;
       let phaseStartedAt = 0;
       let phaseTimer = null;
+      let invalidCueTimer = null;
+      let powerFeedbackTimer = null;
       let completedStages = { 1: false, 2: false };
 
       function config() {
@@ -628,10 +693,12 @@
 
       function saveCheckpoint() {
         const checkpoint = {
-          version: 5,
+          version: 6,
           level: currentLevel,
           constraints: { ...config().constraints },
           completedStages: { ...completedStages },
+          chargedDoorRails: [...chargedDoorRails],
+          harvestedHeat,
           nodes: nodes.map(node => ({
             id: node.id,
             rail: node.position.rail,
@@ -781,6 +848,8 @@
       function reset(message, focusRetry = false) {
         stopDampenerCycle();
         clearResult();
+        clearPowerFeedback();
+        clearInvalidCue();
         if (currentLevel === 1) completedStages = { 1: false, 2: false };
         else completedStages[2] = false;
         nodes = openingLayout();
@@ -803,16 +872,28 @@
       function reserveCollected() {
         return config().goalRails.reduce((total, railId) => {
           const railNodes = nodes.filter(node => node.position.rail === railId);
-          const hasEmber = railNodes.some(node => node.charge === "ember");
-          const hasCooling = railNodes.some(node => node.charge === "cooling");
-          return hasEmber && hasCooling
-            ? total + railNodes.reduce((sum, node) => sum + node.reserveValue, 0)
-            : total;
+          return total + integratedHeat(railNodes);
         }, 0);
       }
 
+      function integratedHeat(railNodes) {
+        if (railNodes.length !== 2) return 0;
+        const ember = railNodes.find(node => node.charge === "ember");
+        const cooling = railNodes.find(node => node.charge === "cooling");
+        if (!ember || !cooling) return 0;
+        const gradient = Math.abs(ember.temperatureC - cooling.temperatureC);
+        return Math.floor(Math.min(ember.reserveValue, cooling.reserveValue) * gradient / thermalReferenceDeltaC);
+      }
+
+      function poweredDoorRails() {
+        return config().goalRails.filter(railId => {
+          const railNodes = nodes.filter(node => node.position.rail === railId);
+          return railNodes.length === 2 && integratedHeat(railNodes) >= doorChargeCost;
+        });
+      }
+
       function targetReserve() {
-        return config().goalRails.length * 4;
+        return config().goalRails.length * doorChargeCost;
       }
 
       function isSolved() {
@@ -872,9 +953,96 @@
         return nodes.find(node => node.position.rail === rail && node.position.slot === slot);
       }
 
+      function clearInvalidCue() {
+        if (invalidCueTimer !== null) {
+          window.clearTimeout(invalidCueTimer);
+          invalidCueTimer = null;
+        }
+        railsElement.querySelectorAll('[data-action="invalid"]').forEach(slot => slot.removeAttribute("data-action"));
+      }
+
+      function showInvalidCue(slot, message) {
+        clearInvalidCue();
+        slot.dataset.action = "invalid";
+        statusElement.textContent = message;
+        invalidCueTimer = window.setTimeout(() => {
+          if (slot.isConnected) slot.removeAttribute("data-action");
+          invalidCueTimer = null;
+        }, 700);
+      }
+
+      function clearPowerFeedback() {
+        if (powerFeedbackTimer !== null) {
+          window.clearTimeout(powerFeedbackTimer);
+          powerFeedbackTimer = null;
+        }
+        energyEffects.replaceChildren();
+        document.querySelectorAll('[data-feedback="success"]').forEach(element => element.removeAttribute("data-feedback"));
+      }
+
+      function elementCenter(element) {
+        const bounds = element.getBoundingClientRect();
+        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+      }
+
+      function pathBetween(start, end) {
+        const controlX = (start.x + end.x) / 2;
+        const controlY = (start.y + end.y) / 2 - Math.max(26, Math.abs(end.x - start.x) * .12);
+        return `M ${start.x} ${start.y} Q ${controlX} ${controlY} ${end.x} ${end.y}`;
+      }
+
+      function appendEnergyTrack(group, start, end, color, delaySeconds = 0) {
+        const path = pathBetween(start, end);
+        const trail = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        trail.setAttribute("d", path);
+        trail.setAttribute("stroke", color);
+        trail.setAttribute("class", "energy-trail");
+        group.append(trail);
+
+        const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("r", "5");
+        dot.setAttribute("fill", color);
+        dot.setAttribute("class", "energy-dot");
+        const motion = document.createElementNS("http://www.w3.org/2000/svg", "animateMotion");
+        motion.setAttribute("path", path);
+        motion.setAttribute("begin", `${delaySeconds}s`);
+        motion.setAttribute("dur", ".7s");
+        motion.setAttribute("fill", "freeze");
+        dot.append(motion);
+        group.append(dot);
+      }
+
+      function animateDoorCharge(railId) {
+        clearPowerFeedback();
+        const railElement = railsElement.querySelector(`.rail[data-position="${railId}"]`);
+        const railNodes = nodes.filter(node => node.position.rail === railId);
+        const collectorCenter = elementCenter(collectorElement);
+        if (!railElement || railNodes.length !== 2) return;
+
+        railElement.dataset.feedback = "success";
+        collectorElement.dataset.feedback = "success";
+        doorElement.dataset.feedback = "success";
+        if (!reducedMotion.matches) {
+          energyEffects.setAttribute("viewBox", `0 0 ${window.innerWidth} ${window.innerHeight}`);
+          const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          for (const node of railNodes) {
+            const nodeElement = railsElement.querySelector(`[data-node-id="${node.id}"]`);
+            if (nodeElement) {
+              const color = node.charge === "ember" ? "#ffad55" : "#70d8d0";
+              appendEnergyTrack(group, elementCenter(nodeElement), collectorCenter, color);
+            }
+          }
+          appendEnergyTrack(group, collectorCenter, elementCenter(doorElement), "#b8e59e", .7);
+          energyEffects.append(group);
+        }
+        powerFeedbackTimer = window.setTimeout(clearPowerFeedback, 1250);
+      }
+
       function render(focusNodeId) {
+        clearInvalidCue();
         const reserve = reserveCollected();
         const maximumReserve = targetReserve();
+        const chargesSpent = poweredDoorRails().length;
         if (completed && frozenScore === null) frozenScore = reserve;
         const score = frozenScore === null ? reserve : frozenScore;
         document.querySelector("#level-eyebrow").textContent = `G1421 · Level ${currentLevel}`;
@@ -897,7 +1065,8 @@
         victoryCheckButton.hidden = currentLevel !== 2;
         doorElement.dataset.state = completed ? "completed" : "idle";
         doorElement.dataset.reserve = String(reserve);
-        doorValue.textContent = `${reserve} / ${maximumReserve} reserve`;
+        doorElement.dataset.chargesSpent = String(chargesSpent);
+        doorValue.textContent = `${chargesSpent} / ${config().goalRails.length} door charges spent`;
         collectorElement.dataset.state = completed ? "completed" : selectedId ? "selected" : "idle";
         collectorElement.dataset.reserve = String(reserve);
         collectorValue.textContent = `${reserve} / ${maximumReserve} reserve`;
@@ -918,9 +1087,10 @@
           rail.dataset.position = railId;
           rail.dataset.shape = "rail";
           rail.dataset.state = railComplete ? "completed" : "idle";
-          rail.dataset.reserve = String(railNodes.reduce((sum, node) => sum + node.reserveValue, 0));
-          rail.setAttribute("aria-label", `Rail ${railId}`);
-          rail.innerHTML = `<div class="rail-heading"><span>Rail ${railId}</span><span class="rail-reserve">${rail.dataset.reserve} reserve</span></div>`;
+          rail.dataset.reserve = String(integratedHeat(railNodes));
+          rail.dataset.chargesSpent = String(railComplete && integratedHeat(railNodes) >= doorChargeCost ? 1 : 0);
+          rail.setAttribute("aria-label", `Rail ${railId}${rail.dataset.chargesSpent === "1" ? ", one door charge spent" : ""}`);
+          rail.innerHTML = `<div class="rail-heading"><span>Rail ${railId}</span><span class="rail-reserve">${rail.dataset.reserve} heat · ${rail.dataset.chargesSpent} charge</span></div>`;
 
           const slots = document.createElement("div");
           slots.className = "slots";
@@ -946,10 +1116,11 @@
               nodeButton.dataset.shape = node.shape;
               nodeButton.dataset.state = completed ? "completed" : node.id === selectedId ? "selected" : "idle";
               nodeButton.dataset.reserve = String(node.reserveValue);
+              nodeButton.dataset.temperatureC = String(node.temperatureC);
               nodeButton.disabled = completed;
               nodeButton.setAttribute("aria-pressed", String(node.id === selectedId));
-              nodeButton.setAttribute("aria-label", `${node.name}, ${node.charge}, reserve ${node.reserveValue}${node.id === selectedId ? ", selected" : ""}`);
-              nodeButton.innerHTML = `<span class="node-shape ${node.charge}"><span>${node.charge === "ember" ? "+" : "−"}</span></span><span class="node-copy"><span class="node-name">${node.name}</span><span class="node-reserve">${node.reserveValue} reserve</span></span>`;
+              nodeButton.setAttribute("aria-label", `${node.name}, ${node.charge}, ${node.temperatureC} C, capacity ${node.reserveValue}${node.id === selectedId ? ", selected" : ""}`);
+              nodeButton.innerHTML = `<span class="node-shape ${node.charge}"><span>${node.charge === "ember" ? "+" : "−"}</span></span><span class="node-copy"><span class="node-name">${node.name}</span><span class="node-reserve">${node.temperatureC} C · ${node.reserveValue} cap</span></span>`;
               target.append(nodeButton);
             } else {
               target.textContent = selectedId ? "Place node" : "Empty";
@@ -984,25 +1155,29 @@
         const [rail, slotText] = slotElement.dataset.position.split(":");
         const slot = Number(slotText);
         if (config().constraints.moveOnlyDuringRecovery && phases[phaseIndex] !== "recovery") {
-          statusElement.textContent = phases[phaseIndex] === "active"
+          const message = phases[phaseIndex] === "active"
             ? "Acoustic dampener active. Hold position until its recovery window."
             : "Dampener warning: prepare to move when recovery opens.";
+          showInvalidCue(slotElement, message);
           return;
         }
         if (config().constraints.moveOnlyDuringRecovery && movesInWindow === 0) {
-          statusElement.textContent = "This recovery window is spent. Wait for the next one.";
+          showInvalidCue(slotElement, "This recovery window is spent. Wait for the next one.");
           return;
         }
         if (nodeAt(rail, slot)) {
-          statusElement.textContent = "That slot is occupied. Choose an empty slot.";
+          showInvalidCue(slotElement, "That slot is occupied. Choose an empty slot.");
           return;
         }
         const movingNode = nodes.find(node => node.id === selectedId);
-        if (nodes.some(node => node.position.rail === rail && node.charge === movingNode.charge)) {
-          statusElement.textContent = `Rail ${rail} already carries an identically charged node.`;
+        if (nodes.some(node => node.id !== movingNode.id
+          && node.position.rail === rail
+          && node.charge === movingNode.charge)) {
+          showInvalidCue(slotElement, `Rail ${rail} already carries an identically charged node.`);
           return;
         }
 
+        const chargedRailsBeforeMove = new Set(poweredDoorRails());
         movingNode.position = { rail, slot };
         selectedId = null;
         if (config().constraints.moveOnlyDuringRecovery) {
@@ -1016,10 +1191,14 @@
         }
         if (completed) stopDampenerCycle();
         saveCheckpoint();
+        const newlyChargedRail = poweredDoorRails().find(railId => !chargedRailsBeforeMove.has(railId));
         statusElement.textContent = completed
           ? `Thermopile balanced. All ${config().goalRails.length} auxiliary doors are powered.`
+          : newlyChargedRail
+            ? `Rail ${newlyChargedRail} integrated ${integratedHeat(nodes.filter(node => node.position.rail === newlyChargedRail))} heat and spent one door charge.`
           : `Node routed. The collector holds ${reserveCollected()} of ${targetReserve()} heat reserve.`;
         render(event.detail === 0 ? movingNode.id : null);
+        if (newlyChargedRail) animateDoorCharge(newlyChargedRail);
         if (completed && currentLevel === 2) {
           const reason = finalClearanceReason();
           if (reason) showResult("incomplete", "Final clearance denied", reason);

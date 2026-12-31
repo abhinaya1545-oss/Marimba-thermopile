@@ -68,12 +68,25 @@ test("valid contacts charge both rails and complete the doors", async ({ page })
   await expect(page.locator("#global-score")).toHaveText("+4");
   await expect(page.locator("#collector")).toHaveAttribute("data-state", "idle");
   await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "1");
 
   await routeCoolingNode(page, "cooling-a", "A:1");
   await expect(page.locator('[data-node-id="cooling-a"]')).toHaveAttribute("data-position", "A:1");
   await expect(page.locator("#global-score")).toHaveText("+4");
   await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "2");
+  await expect(page.locator("#door-value")).toHaveText("2 / 2 door charges spent");
   await expect(page.locator("#door")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator('.rail[data-position="A"]')).toHaveAttribute("data-feedback", "success");
+  await expect(page.locator("#collector")).toHaveAttribute("data-feedback", "success");
+  await expect(page.locator("#energy-effects .energy-trail")).toHaveCount(3);
+
+  await routeCoolingNode(page, "cooling-b", "C:1");
+  await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "C:1");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
+  await routeCoolingNode(page, "cooling-b", "C:0");
+  await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "C:0");
+  await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
 
   await routeCoolingNode(page, "cooling-b", "B:1");
   await expect(page.locator('[data-node-id="cooling-b"]')).toHaveAttribute("data-position", "B:1");
@@ -113,6 +126,20 @@ test("a near miss outside the target bounds does not move or credit a node", asy
   await expect(page.locator("#collector-value")).toHaveText("4 / 8 reserve");
   await expect(page.locator("#door")).toHaveAttribute("data-state", "idle");
   await expect(page.locator("#rhythm")).toHaveAttribute("data-state", "inactive");
+});
+
+test("reduced motion keeps power feedback static and shows invalid actions", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await routeCoolingNode(page, "ember-b", "A:1");
+  await expect(page.locator('.slot[data-position="A:1"]')).toHaveAttribute("data-action", "invalid");
+  await expect(page.locator('[data-node-id="ember-b"]')).toHaveAttribute("data-position", "B:0");
+  await expect(page.locator("#energy-effects")).toBeEmpty();
+
+  await routeCoolingNode(page, "cooling-a", "A:1");
+  await expect(page.locator('.rail[data-position="A"]')).toHaveAttribute("data-feedback", "success");
+  await expect(page.locator("#collector")).toHaveAttribute("data-feedback", "success");
+  await expect(page.locator("#energy-effects")).toBeEmpty();
+  await expect(page.locator("#door")).toHaveAttribute("data-charges-spent", "2");
 });
 
 test("holding Enter cannot select or credit the same move twice", async ({ page }) => {
@@ -222,6 +249,7 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
   expect(Number(await page.locator("#rhythm").getAttribute("data-remaining-ms"))).toBeGreaterThan(0);
   await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
   await expect(page.locator("#status")).toContainText("Dampener warning");
+  await expect(page.locator('.slot[data-position="A:1"]')).toHaveAttribute("data-action", "invalid");
   await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "D:1");
 
   await page.clock.runFor(100);
@@ -229,6 +257,7 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
   await expect(page.locator("#phase-label")).toContainText("Dampener active");
   await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
   await expect(page.locator("#status")).toContainText("Hold position");
+  await expect(page.locator('.slot[data-position="A:1"]')).toHaveAttribute("data-action", "invalid");
   await expect(page.locator('[data-node-id="cooling-c"]')).toHaveAttribute("data-position", "D:1");
 
   await page.clock.runFor(2950);
@@ -238,6 +267,7 @@ test("Level 2 warns, blocks during the dampener, and permits one recovery move",
   await clickAtSpriteCenter(page, page.locator('[data-node-id="ember-c"]'));
   await clickAtSpriteCenter(page, page.locator('.slot[data-position="A:1"]'));
   await expect(page.locator("#status")).toContainText("already carries an identically charged node");
+  await expect(page.locator('.slot[data-position="A:1"]')).toHaveAttribute("data-action", "invalid");
   await expect(page.locator('[data-node-id="ember-c"]')).toHaveAttribute("data-position", "D:0");
 
   await clickAtSpriteCenter(page, page.locator('[data-node-id="cooling-c"]'));
